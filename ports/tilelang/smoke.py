@@ -228,6 +228,7 @@ def run_smoke(target, output, budget):
                 status = "passed"
             except BaseException:
                 status = "failed"
+                cancel.set()
                 raise
             finally:
                 with lock:
@@ -241,14 +242,16 @@ def run_smoke(target, output, budget):
             for spec in specs:
                 run_step(spec)
 
-        if target == "cuda":
-            run_step(steps[0])  # Fail before starting either lane without a device.
-            # CPU-only regressions and device fixtures use disjoint outputs. Keep
-            # GPU cases serial and bind both lanes to the same wall-clock deadline.
+        if target in ("c", "cuda"):
+            if target == "cuda":
+                run_step(steps[0])  # Fail before starting either lane without a device.
+                steps = steps[1:]
+            # Host regressions and physics fixtures use disjoint outputs. Keep
+            # physics cases serial and bind both lanes to the same deadline.
             with ThreadPoolExecutor(max_workers=2) as pool:
                 futures = [
-                    pool.submit(run_step, steps[1]),
-                    pool.submit(run_steps, steps[2:]),
+                    pool.submit(run_step, steps[0]),
+                    pool.submit(run_steps, steps[1:]),
                 ]
                 try:
                     for future in as_completed(futures):

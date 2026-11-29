@@ -70,6 +70,14 @@ comparisons use tolerances rather than bitwise float equality, with checkpoint
 and independent solver checks. PhysMark comparisons extend through 8,192
 environments. Unsupported articulated features remain explicit in the contracts.
 
+## CI and routine validation
+
+CI checks Python/Rust formatting, focused lint, shader mappings and Linux/Windows
+host contracts. The routine C smoke overlaps host regressions with serial
+physics comparisons under one 290-second deadline; failure cancels further work.
+It retains all 11 selected cases, fresh Rust outputs and the existing numerical
+checks. Full matrix qualification remains an explicit, separate request.
+
 ## Remaining performance work
 
 - `remaining-launch-policy`: Small hub/round-completion stages still use capacity grids, and all-color fusion uses the specialization capacity heuristic. These are bounded remaining launch-policy differences, not a claim of performance equivalence.

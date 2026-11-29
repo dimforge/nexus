@@ -15,28 +15,32 @@ import smoke
 
 
 class SmokeTests(unittest.TestCase):
-    def test_cuda_runs_host_checks_alongside_serial_physics(self):
-        host, gpu = Event(), Event()
-        rows = smoke.selected_features()
-        operations = []
+    def test_cpu_and_cuda_run_host_checks_alongside_serial_physics(self):
+        for target in ("c", "cuda"):
+            with self.subTest(target=target):
+                host, physics = Event(), Event()
+                rows = smoke.selected_features()
+                operations, deadlines = [], []
 
-        def run(command, cwd, log, deadline, **kwargs):
-            if log.stem == "unit-regressions":
-                host.set()
-                self.assertTrue(gpu.wait(3))
-            elif log.stem != "device-preflight":
-                gpu.set()
-                self.assertTrue(host.wait(3))
-                operations.append(log.stem)
+                def run(command, cwd, log, deadline, **kwargs):
+                    deadlines.append(deadline)
+                    if log.stem == "unit-regressions":
+                        host.set()
+                        self.assertTrue(physics.wait(3))
+                    elif log.stem != "device-preflight":
+                        physics.set()
+                        self.assertTrue(host.wait(3))
+                        operations.append(log.stem)
 
-        with (
-            tempfile.TemporaryDirectory() as folder,
-            patch.object(smoke, "evidence_inputs", return_value={}),
-            patch.object(smoke, "validate_report", return_value=1),
-            patch.object(smoke, "run_command", side_effect=run),
-        ):
-            self.assertEqual(smoke.run_smoke("cuda", Path(folder), 10), 0)
-        self.assertEqual(operations, [row["operation"] for row in rows])
+                with (
+                    tempfile.TemporaryDirectory() as folder,
+                    patch.object(smoke, "evidence_inputs", return_value={}),
+                    patch.object(smoke, "validate_report", return_value=1),
+                    patch.object(smoke, "run_command", side_effect=run),
+                ):
+                    self.assertEqual(smoke.run_smoke(target, Path(folder), 10), 0)
+                self.assertEqual(operations, [row["operation"] for row in rows])
+                self.assertEqual(len(set(deadlines)), 1)
 
     def test_fixed_representative_contracts_and_missing_operation(self):
         rows = smoke.selected_features()
@@ -126,10 +130,18 @@ class SmokeTests(unittest.TestCase):
             ) as run,
         ):
             self.assertEqual(smoke.run_smoke("c", Path(folder), 2), 1)
-            self.assertEqual(run.call_count, 1)
+            # Both lanes may start before either failure signals cancellation.
+            self.assertIn(run.call_count, (1, 2))
             receipt = json.loads(next(Path(folder).rglob("smoke.json")).read_text())
             self.assertEqual(receipt["status"], "timeout")
-            self.assertEqual(len(receipt["steps"]), 1)
+            self.assertEqual(len(receipt["steps"]), run.call_count)
+            self.assertLessEqual(
+                {step["name"] for step in receipt["steps"]},
+                {"unit-regressions", "free_step"},
+            )
+            self.assertTrue(
+                all(step["status"] == "failed" for step in receipt["steps"])
+            )
             self.assertEqual(receipt["suite"], "representative_smoke")
             self.assertEqual(list(Path(folder).rglob("report.json")), [])
 
