@@ -167,8 +167,15 @@ can be removed after the testbed exits.
 
 The adapter lives in `src_viewer/tilelang.rs`, with behavioral regressions in
 `src_viewer/tilelang_tests.rs`. Shader implementation and the 1:1 Rust/TileLang
-mapping remain in `ports/tilelang`. New demos must call `viewer.simulate`, rather
-than calling `NexusPipeline::simulate` directly, to honor the backend selection.
+mapping remain in `ports/tilelang`. Demos call
+`pipeline.simulate(viewer.backend(), &mut state, timestamps)` for every backend.
+The testbed installs `TileLangPipeline` as the pipeline's `SimulationDriver` and
+resets it between demos, retaining compatible compiled resources. Its independent
+Rust comparison pipeline is owned by the adapter. The viewer receives only
+controls, statistics and shared pose snapshots through `TileLangPresentation`;
+it neither owns the runtime nor advances physics. The optional `custom-solver`
+feature enables this adapter interface without adding TileLang dependencies to
+the core Nexus crate.
 
 Run the ordinary adapter unit tests with `cargo test -p nexus_viewer3d --features
 tilelang,metal --lib tilelang::tests` under the pinned compiler environment above.

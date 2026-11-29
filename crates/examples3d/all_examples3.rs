@@ -311,6 +311,18 @@ async fn run_testbed(opts: CliOptions) {
         let backend_type = viewer.backend_type();
         if compiled_backend != Some(backend_type) {
             pipeline = NexusPipeline::default();
+            #[cfg(all(feature = "tilelang", not(target_arch = "wasm32")))]
+            viewer.set_tilelang_presentation(None);
+            #[cfg(all(feature = "tilelang", not(target_arch = "wasm32")))]
+            if backend_type.is_tilelang() {
+                let (driver, presentation) = nexus_viewer3d::tilelang::TileLangPipeline::new(
+                    backend_type,
+                    opts.snapshot.is_some(),
+                )
+                .expect("selected TileLang backend");
+                pipeline.simulation_driver = Some(Box::new(driver));
+                viewer.set_tilelang_presentation(Some(presentation));
+            }
             if !backend_type.is_tilelang() {
                 if backend_type != BackendType::Cpu {
                     viewer.show_compile_banner().await;
@@ -324,6 +336,12 @@ async fn run_testbed(opts: CliOptions) {
             compiled_backend = Some(backend_type);
         }
 
+        // The application starts a fresh simulation; the viewer only clears
+        // presentation resources. Solver code can be reused across demos.
+        #[cfg(all(feature = "tilelang", not(target_arch = "wasm32")))]
+        if let Some(driver) = pipeline.simulation_driver.as_mut() {
+            driver.reset();
+        }
         let sel = viewer.selected_demo();
         let demo_backend = viewer.backend().clone();
         dispatch(&demos[sel].0, &mut viewer, &mut pipeline).await;

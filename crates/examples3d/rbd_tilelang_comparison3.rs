@@ -58,7 +58,9 @@ pub async fn run(
     state.finalize(viewer.backend()).await?;
     while viewer.render_frame().await {
         if viewer.simulating() {
-            viewer.simulate(pipeline, &mut state, None).await?;
+            pipeline
+                .simulate(viewer.backend(), &mut state, None)
+                .await?;
         }
         viewer.sync(&mut state, None).await?;
     }

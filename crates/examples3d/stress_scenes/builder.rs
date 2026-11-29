@@ -443,7 +443,9 @@ async fn simulate(
 
     while viewer.render_frame().await {
         if viewer.simulating() {
-            viewer.simulate(pipeline, state, Some(timestamps)).await?;
+            pipeline
+                .simulate(viewer.backend(), state, Some(timestamps))
+                .await?;
         }
         viewer.sync(state, Some(timestamps)).await?;
     }

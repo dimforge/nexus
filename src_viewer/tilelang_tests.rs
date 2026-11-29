@@ -44,6 +44,65 @@ fn unrelated_backend_is_rejected() {
 }
 
 #[test]
+fn pipeline_owns_tilelang_routing_errors_and_scene_reset() {
+    futures::executor::block_on(async {
+        for fail_on_error in [false, true] {
+            let (driver, presentation) =
+                TileLangPipeline::new(BackendType::TileLangC, fail_on_error).unwrap();
+            let mut pipeline = NexusPipeline {
+                simulation_driver: Some(Box::new(driver)),
+                ..Default::default()
+            };
+            // An unsupported empty scene fails before compiler setup. Without
+            // custom routing the native pipeline would increment its step count.
+            let mut state = NexusState::new(NexusCapacities::default());
+            for _ in 0..2 {
+                let result = pipeline.simulate(&GpuBackend::Cpu, &mut state, None).await;
+                assert_eq!(result.is_err(), fail_on_error);
+                assert_eq!(state.steps(), 0);
+                assert!(pipeline.rbd_pipeline.is_none());
+                assert!(presentation.status().error.is_some());
+                assert_eq!(presentation.status().frames, 0);
+            }
+            pipeline.simulation_driver.as_mut().unwrap().reset();
+            assert!(presentation.status().error.is_none());
+            assert!(presentation.displayed_poses(false).is_none());
+            // Only explicitly selecting the native solver permits native stepping.
+            pipeline.simulation_driver = None;
+            pipeline
+                .simulate(&GpuBackend::Cpu, &mut state, None)
+                .await
+                .unwrap();
+            assert_eq!(state.steps(), 1);
+        }
+    });
+}
+
+#[test]
+fn presentation_shares_pose_storage_without_owning_a_solver() {
+    let (mut driver, presentation) = TileLangPipeline::new(BackendType::TileLangC, true).unwrap();
+    let poses = Rc::new(vec![Pose::IDENTITY]);
+    let reference = Rc::new(vec![Pose::from_translation(Vec3::X)]);
+    {
+        let mut frame = presentation.0.borrow_mut();
+        frame.poses = Some(poses.clone());
+        frame.reference_poses = Some(reference.clone());
+        frame.status.compare = true;
+    }
+    assert!(Rc::ptr_eq(
+        &poses,
+        &presentation.displayed_poses(false).unwrap()
+    ));
+    assert!(Rc::ptr_eq(
+        &reference,
+        &presentation.displayed_poses(true).unwrap()
+    ));
+    driver.reset();
+    assert!(presentation.displayed_poses(false).is_none());
+    assert_eq!(poses[0], Pose::IDENTITY);
+}
+
+#[test]
 fn cpu_carrier_detects_static_edits_separately_from_live_controls() {
     futures::executor::block_on(async {
         let (mut state, body) = scene();

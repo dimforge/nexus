@@ -8,6 +8,12 @@
     "Cargo.toml"
   ],
   "implementation_scope": [
+    "src/pipeline.rs",
+    "src_viewer/tilelang.rs",
+    "src_viewer/tilelang_tests.rs",
+    "crates/nexus3d/Cargo.toml",
+    "crates/nexus2d/Cargo.toml",
+    "crates/nexus_viewer3d/Cargo.toml",
     "ports/tilelang/*.py",
     "ports/tilelang/tests/*.py",
     "ports/tilelang/contract.json",

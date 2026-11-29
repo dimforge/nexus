@@ -6,12 +6,14 @@
 //! render shapes via [`NexusViewer::insert_shape`], then own the loop:
 //!
 //! ```ignore
-//! let mut viewer = NexusViewer::new(vec![]).await;
-//! let mut scene = viewer.set_rbd(state).await;
-//! while viewer.render(&mut scene).await {
-//!     scene.simulate(&mut viewer).await;
+//! let mut pipeline = NexusPipeline::default();
+//! let mut state = NexusState::new(NexusCapacities::default());
+//! while viewer.render_frame().await {
+//!     if viewer.simulating() {
+//!         pipeline.simulate(viewer.backend(), &mut state, None).await?;
+//!     }
+//!     viewer.sync(&mut state, None).await?;
 //! }
-//! scene.detach(&mut viewer);
 //! ```
 
 use glamx::Vec4;
@@ -46,7 +48,6 @@ use kiss3d::camera::{FixedView3d, PanZoomCamera2d};
 use nexus::mpm::solver::prep_readback::{
     GpuReadbackData, ReadbackData, RenderConfig, WgPrepReadback,
 };
-use nexus::prelude::NexusPipeline;
 use nexus::rbd::dynamics::WgRbdPrepRender;
 use nexus::rbd::math::{Pose, Vector};
 use nexus::rbd::pipeline::RunStats;
@@ -215,9 +216,7 @@ const DEFAULT_SHADOW_ATLAS_LAYERS: u32 = 4;
 
 pub struct NexusViewer {
     #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
-    tilelang: Option<crate::tilelang::TileLangDriver>,
-    #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
-    tilelang_previous: Option<crate::tilelang::TileLangDriver>,
+    tilelang_presentation: Option<crate::tilelang::TileLangPresentation>,
     window: Window,
     scene2d: SceneNode2d,
     scene3d: SceneNode3d,
@@ -427,9 +426,7 @@ impl NexusViewer {
                 }
             },
             #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
-            tilelang: None,
-            #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
-            tilelang_previous: None,
+            tilelang_presentation: None,
             nexus_render: RenderContext::new(),
             rbd_prep_render: None,
             #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
@@ -615,7 +612,7 @@ impl NexusViewer {
     fn direct_render_path(&self) -> bool {
         let native = self.ui.backend_type == BackendType::Gpu;
         #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
-        let ready = native || (self.ui.backend_type.is_tilelang() && self.tilelang.is_some());
+        let ready = native || self.tilelang_displayed_poses().is_some();
         #[cfg(not(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32"))))]
         let ready = native;
         self.webgpu_shared
@@ -1214,15 +1211,11 @@ impl NexusViewer {
         // Rigid bodies: collider poses → instanced shapes.
         if let Some(rbd) = state.rbd.as_ref() {
             #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
-            let published = self
-                .tilelang
-                .as_ref()
-                .filter(|_| self.ui.backend_type.is_tilelang())
-                .map(|driver| driver.displayed_poses(&self.ui.tilelang));
+            let published = self.tilelang_displayed_poses();
             #[cfg(not(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32"))))]
-            let published: Option<&[Pose]> = None;
-            let cache = if let Some(poses) = published {
-                std::borrow::Cow::Borrowed(poses)
+            let published: Option<Vec<Pose>> = None;
+            let cache = if let Some(poses) = published.as_ref() {
+                std::borrow::Cow::Borrowed(poses.as_slice())
             } else {
                 let poses = rbd.body_poses();
                 let mut cache = vec![Pose::default(); poses.len() as usize];
@@ -1342,11 +1335,8 @@ impl NexusViewer {
                 let body_poses = rbd.body_poses();
                 #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
                 let body_poses = if self.ui.backend_type.is_tilelang() {
-                    let poses = self
-                        .tilelang
-                        .as_ref()
-                        .unwrap()
-                        .displayed_poses(&self.ui.tilelang);
+                    let published = self.tilelang_displayed_poses().unwrap();
+                    let poses = published.as_slice();
                     let buffer = &mut self.tilelang_render_poses;
                     if let Some(tensor) =
                         buffer.as_mut().filter(|t| t.len() as usize == poses.len())
@@ -1461,6 +1451,8 @@ impl NexusViewer {
         state: &mut NexusState,
         timestamps: Option<&mut GpuTimestamps>,
     ) -> Result<(), GpuBackendError> {
+        #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
+        self.sync_tilelang_status();
         // A backend switch leaves the cached render-prep shaders/buffers bound to
         // the previous device; drop them so they're recompiled/reallocated on the
         // current backend (rebuilt lazily below). Without this, using them on the
@@ -1661,76 +1653,43 @@ impl NexusViewer {
         self.scene_synced = false;
         #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
         {
-            if let Some(driver) = self.tilelang.take() {
-                self.tilelang_previous = self.ui.tilelang.error.is_none().then_some(driver);
-            }
             self.ui.tilelang.clear_run();
         }
     }
 
-    /// Advance the selected solver. Demos must use this entry point so the
-    /// selected backend owns physics as well as rendering.
-    pub async fn simulate(
+    /// Attach controls and presentation data from the application-owned solver.
+    #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
+    pub fn set_tilelang_presentation(
         &mut self,
-        pipeline: &mut NexusPipeline,
-        state: &mut NexusState,
-        timestamps: Option<&mut GpuTimestamps>,
-    ) -> Result<(), GpuBackendError> {
-        #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
-        if self.ui.backend_type.is_tilelang() {
-            if self.ui.tilelang.error.is_some() {
-                return Ok(());
-            }
-            if self.tilelang.is_none() {
-                self.show_compile_banner().await;
-            }
-            let result: Result<(), String> = async {
-                if self.tilelang.is_none() {
-                    let capacity = state
-                        .rbd
-                        .as_ref()
-                        .map(|r| r.collision_pairs_capacity())
-                        .unwrap_or(1);
-                    let options = crate::tilelang::options(self.ui.backend_type, capacity)?;
-                    eprintln!("Loading/preparing {:?} kernels (new specializations can take several minutes)", self.ui.backend_type);
-                    // SAFETY: these paths are explicitly selected trusted local
-                    // compiler code; options() creates a fresh artifact path.
-                    self.tilelang = Some(unsafe {
-                        crate::tilelang::TileLangDriver::start(
-                            state,
-                            options,
-                            self.tilelang_previous.take(),
-                            &mut self.ui.tilelang,
-                        )
-                        .await?
-                    });
-                    eprintln!("TileLang ready in {:.2}s: loaded restart={}, cache={:?}", self.ui.tilelang.preparation_ms / 1000.0, self.ui.tilelang.reused_runtime, self.ui.tilelang.cache);
-                    if !self.ui.tilelang.preparation_timings.is_empty() {
-                        eprintln!("TileLang preparation phases (seconds): {:?}", self.ui.tilelang.preparation_timings);
-                    }
-                }
-                self.tilelang
-                    .as_mut()
-                    .unwrap()
-                    .step(state, pipeline, &mut self.ui.tilelang)
-                    .await
-            }
-            .await;
-            if let Err(error) = result {
-                eprintln!("TileLang stopped: {error}");
-                self.ui.tilelang.error = Some(error);
-                self.ui.run_state = RunState::Paused;
-                // Headless snapshot runs must fail instead of saving a plausible
-                // image of a solver which did not advance.
-                if self.snapshot.is_some() {
-                    return Err(GpuBackendError::Unsupported(
-                        "TileLang simulation failed; see stderr",
-                    ));
-                }
-            }
-            return Ok(());
+        presentation: Option<crate::tilelang::TileLangPresentation>,
+    ) {
+        if let Some(frame) = &presentation {
+            frame.set_comparison(self.ui.tilelang.compare);
         }
-        pipeline.simulate(self.backend(), state, timestamps).await
+        self.tilelang_presentation = presentation;
+    }
+
+    #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
+    fn tilelang_displayed_poses(&self) -> Option<std::rc::Rc<Vec<Pose>>> {
+        self.tilelang_presentation
+            .as_ref()
+            .filter(|_| self.ui.backend_type.is_tilelang())
+            .and_then(|frame| frame.displayed_poses(self.ui.tilelang.show_reference))
+    }
+
+    #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
+    fn sync_tilelang_status(&mut self) {
+        if self.ui.backend_type.is_tilelang()
+            && let Some(presentation) = &self.tilelang_presentation
+        {
+            presentation.set_comparison(self.ui.tilelang.compare);
+            let show_reference = self.ui.tilelang.show_reference;
+            self.ui.tilelang = presentation.status();
+            self.ui.tilelang.show_reference = show_reference;
+            if self.ui.tilelang.error.is_some() {
+                self.ui.run_state = RunState::Paused;
+            }
+        }
     }
 
     #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
@@ -1741,13 +1700,20 @@ impl NexusViewer {
     }
 
     #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
-    pub fn tilelang_error(&self) -> Option<&str> {
-        self.ui.tilelang.error.as_deref()
+    pub fn tilelang_error(&self) -> Option<String> {
+        self.tilelang_status().error
     }
 
     #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
-    pub fn tilelang_status(&self) -> &crate::tilelang::TileLangUi {
-        &self.ui.tilelang
+    pub fn tilelang_status(&self) -> crate::tilelang::TileLangUi {
+        let mut status = self
+            .tilelang_presentation
+            .as_ref()
+            .map(|frame| frame.status())
+            .unwrap_or_else(|| self.ui.tilelang.clone());
+        status.compare = self.ui.tilelang.compare;
+        status.show_reference = self.ui.tilelang.show_reference;
+        status
     }
 
     /// Whether the simulation should advance this frame, honoring the
@@ -1760,6 +1726,8 @@ impl NexusViewer {
     /// Always `false` before the first [`Self::sync`] of a scene, so the first step
     /// already uses the viewer settings (e.g. the deterministic mode).
     pub fn simulating(&mut self) -> bool {
+        #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
+        self.sync_tilelang_status();
         #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
         if self.ui.backend_type.is_tilelang() && self.ui.tilelang.error.is_some() {
             self.ui.run_state = RunState::Paused;
@@ -1783,6 +1751,8 @@ impl NexusViewer {
     /// selected). This is the no-scene-argument counterpart of the legacy
     /// scene-argument `render`.
     pub async fn render_frame(&mut self) -> bool {
+        #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
+        self.sync_tilelang_status();
         // Build the panel after the caller's last sync, so diagnostics and
         // snapshots describe the body poses rendered in this same frame.
         let gpu_available = self.webgpu.is_some();
@@ -1843,6 +1813,19 @@ impl NexusViewer {
             return false;
         }
 
+        // Present the preparation banner before returning control to the
+        // application's next pipeline.simulate call. Rendering does no physics.
+        #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
+        if self.ui.transition.is_none()
+            && self.scene_synced
+            && self.ui.run_state != RunState::Paused
+            && self.ui.backend_type.is_tilelang()
+            && self.tilelang_presentation.is_some()
+            && self.ui.tilelang.workspace.is_none()
+            && self.ui.tilelang.error.is_none()
+        {
+            self.show_compile_banner().await;
+        }
         self.ui.transition.is_none()
     }
 

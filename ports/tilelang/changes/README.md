@@ -40,8 +40,14 @@ buffer contracts.
 
 ## Viewer and Metal scheduling
 
-The viewer selects the TileLang runtime and retains specialization/program
-caches across appropriate scene changes. Metal batching, fusion and indirect
+The testbed selects a pipeline-owned TileLang adapter and retains specialization/
+program caches across appropriate scene changes. Examples use `pipeline.simulate`
+for every backend; the viewer only exchanges controls and presentation data.
+The adapter owns Rust comparison stepping, scene resets and runtime reuse. This
+host-routing change preserves shader math and numerical policies. The example
+build with TileLang, viewer lint and five lightweight adapter tests pass, including
+failure routing and reset checks. GPU parity and full qualification were not rerun.
+Metal batching, fusion and indirect
 execution preserve ordered solver dependencies and native live-count policies.
 Launch-policy regressions complement numerical comparisons. Keep synchronized
 frame timings separate from instrumented dispatch timings; remaining scheduling

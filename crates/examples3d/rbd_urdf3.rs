@@ -134,8 +134,8 @@ pub async fn run(
         }
 
         if viewer.simulating() {
-            viewer
-                .simulate(pipeline, &mut state, Some(&mut timestamps))
+            pipeline
+                .simulate(viewer.backend(), &mut state, Some(&mut timestamps))
                 .await?;
             sim_time += dt;
         }

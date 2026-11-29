@@ -94,8 +94,8 @@ pub async fn run(
     while viewer.render_frame().await {
         let rendered = measure.then(std::time::Instant::now);
         if viewer.simulating() {
-            viewer
-                .simulate(pipeline, &mut state, Some(&mut timestamps))
+            pipeline
+                .simulate(viewer.backend(), &mut state, Some(&mut timestamps))
                 .await?;
         }
         let simulated = measure.then(std::time::Instant::now);

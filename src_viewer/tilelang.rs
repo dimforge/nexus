@@ -5,14 +5,16 @@
 //! published TileLang body state. Rendering never substitutes reference output
 //! for a failed TileLang step. Kernel/runtime parity lives in `ports/tilelang`.
 use crate::BackendType;
-use khal::backend::{Backend, DeviceValue, GpuBackend, GpuBuffer};
-use nexus::prelude::{NexusPipeline, NexusState};
+use khal::backend::{Backend, DeviceValue, GpuBackend, GpuBackendError, GpuBuffer, GpuTimestamps};
+use nexus::prelude::{NexusPipeline, NexusState, SimulationDriver};
 use nexus::rbd::{Velocity, math::Pose};
 use nexus_tilelang_native::runtime::{
     CacheStats, RuntimeOptions, TileLangBackend, TileLangSimulation,
 };
 use std::{
+    cell::RefCell,
     path::PathBuf,
+    rc::Rc,
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -88,7 +90,7 @@ impl Comparison {
 
 /// Viewer controls and the last committed comparison. Changing `compare` must
 /// restart the demo: a reference cannot be attached halfway through a trajectory.
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct TileLangUi {
     pub compare: bool,
     pub show_reference: bool,
@@ -106,6 +108,165 @@ pub struct TileLangUi {
     pub reused_runtime: bool,
     pub cache: Option<CacheStats>,
     pub preparation_timings: std::collections::BTreeMap<String, f64>,
+}
+
+#[derive(Default)]
+struct TileLangFrame {
+    status: TileLangUi,
+    poses: Option<Rc<Vec<Pose>>>,
+    reference_poses: Option<Rc<Vec<Pose>>>,
+}
+
+/// Presentation data and UI controls only; this handle cannot step a solver.
+#[derive(Clone, Default)]
+pub struct TileLangPresentation(Rc<RefCell<TileLangFrame>>);
+
+impl TileLangPresentation {
+    pub fn status(&self) -> TileLangUi {
+        self.0.borrow().status.clone()
+    }
+
+    pub fn displayed_poses(&self, show_reference: bool) -> Option<Rc<Vec<Pose>>> {
+        let frame = self.0.borrow();
+        if frame.status.compare && show_reference {
+            frame.reference_poses.clone()
+        } else {
+            frame.poses.clone()
+        }
+    }
+
+    pub(crate) fn set_comparison(&self, compare: bool) {
+        self.0.borrow_mut().status.compare = compare;
+    }
+}
+
+/// Application-configured solver owned by `NexusPipeline`, independently of a viewer.
+pub struct TileLangPipeline {
+    backend: BackendType,
+    driver: Option<TileLangDriver>,
+    reference_pipeline: NexusPipeline,
+    presentation: TileLangPresentation,
+    needs_start: bool,
+    fail_on_error: bool,
+}
+
+impl TileLangPipeline {
+    pub fn new(
+        backend: BackendType,
+        fail_on_error: bool,
+    ) -> Result<(Self, TileLangPresentation), String> {
+        if !backend.is_tilelang() {
+            return Err("Expected a TileLang backend".into());
+        }
+        let presentation = TileLangPresentation::default();
+        Ok((
+            Self {
+                backend,
+                driver: None,
+                reference_pipeline: NexusPipeline::default(),
+                presentation: presentation.clone(),
+                needs_start: true,
+                fail_on_error,
+            },
+            presentation,
+        ))
+    }
+
+    async fn advance(
+        &mut self,
+        state: &mut NexusState,
+        status: &mut TileLangUi,
+    ) -> Result<(), String> {
+        if self.needs_start {
+            state
+                .finalize(&GpuBackend::Cpu)
+                .await
+                .map_err(|e| e.to_string())?;
+            validate_scene(state)?;
+            let capacity = state.rbd.as_ref().unwrap().collision_pairs_capacity();
+            let options = options(self.backend, capacity)?;
+            eprintln!(
+                "Loading/preparing {:?} kernels (new specializations can take several minutes)",
+                self.backend
+            );
+            // SAFETY: options selects trusted local compiler paths and creates
+            // a fresh artifact directory, as required by the native runtime.
+            self.driver = Some(unsafe {
+                TileLangDriver::start(state, options, self.driver.take(), status).await?
+            });
+            self.needs_start = false;
+            eprintln!(
+                "TileLang ready in {:.2}s: loaded restart={}, cache={:?}",
+                status.preparation_ms / 1000.0,
+                status.reused_runtime,
+                status.cache
+            );
+            if !status.preparation_timings.is_empty() {
+                eprintln!(
+                    "TileLang preparation phases (seconds): {:?}",
+                    status.preparation_timings
+                );
+            }
+        }
+        let driver = self.driver.as_mut().unwrap();
+        driver
+            .step(state, &mut self.reference_pipeline, status)
+            .await?;
+        let mut frame = self.presentation.0.borrow_mut();
+        // Transfer readback ownership: publishing a frame does not copy every
+        // body's pose, and the renderer can retain the previous frame safely.
+        frame.poses = Some(Rc::new(std::mem::take(&mut driver.poses)));
+        if status.compare {
+            frame.reference_poses = Some(Rc::new(std::mem::take(&mut driver.reference_poses)));
+        }
+        Ok(())
+    }
+}
+
+impl SimulationDriver for TileLangPipeline {
+    fn simulate<'a>(
+        &'a mut self,
+        backend: &'a GpuBackend,
+        state: &'a mut NexusState,
+        _timestamps: Option<&'a mut GpuTimestamps>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), GpuBackendError>> + 'a>>
+    {
+        Box::pin(async move {
+            let mut status = self.presentation.status();
+            if status.error.is_none() {
+                let result = if matches!(backend, GpuBackend::Cpu) {
+                    self.advance(state, &mut status).await
+                } else {
+                    Err("TileLang requires CPU scene storage".into())
+                };
+                if let Err(error) = result {
+                    eprintln!("TileLang stopped: {error}");
+                    status.error = Some(error);
+                }
+            }
+            let failed = status.error.is_some();
+            self.presentation.0.borrow_mut().status = status;
+            if failed && self.fail_on_error {
+                return Err(GpuBackendError::Unsupported(
+                    "TileLang simulation failed; see stderr",
+                ));
+            }
+            // Interactive testbeds keep rendering the error and pause through
+            // their UI. Snapshot/strict callers receive the error above.
+            Ok(())
+        })
+    }
+
+    fn reset(&mut self) {
+        let mut frame = self.presentation.0.borrow_mut();
+        if frame.status.error.is_some() {
+            self.driver = None;
+        }
+        frame.status.clear_run();
+        frame.poses = None;
+        frame.reference_poses = None;
+        self.needs_start = true;
+    }
 }
 
 impl TileLangUi {

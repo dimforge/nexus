@@ -121,8 +121,8 @@ pub async fn run(
                 total_particles += n;
             }
 
-            viewer
-                .simulate(pipeline, &mut state, Some(&mut timestamps))
+            pipeline
+                .simulate(viewer.backend(), &mut state, Some(&mut timestamps))
                 .await?;
             t += dt;
             step += 1;

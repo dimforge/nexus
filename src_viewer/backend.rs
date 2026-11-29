@@ -30,7 +30,7 @@ pub enum BackendType {
 }
 
 impl BackendType {
-    /// Whether the viewer, rather than `NexusPipeline`, advances the rigid solver.
+    /// Whether the application should select the TileLang solver adapter.
     pub fn is_tilelang(self) -> bool {
         match self {
             #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
