@@ -5,6 +5,7 @@ mod bucket_program;
 mod coloring_program;
 mod dispatch;
 mod joint_layout;
+mod multibody_layout;
 mod prefix_program;
 #[allow(dead_code)]
 #[path = "radix_program.rs"]
@@ -108,6 +109,17 @@ fn main() {
     let mut cases = Vec::new();
     for (name, input, frames, capacity, execute) in configurations {
         let mut upload = scene_program::scene_upload::SceneUpload::read(&input).unwrap();
+        if upload.batch.multibodies_len != 0 {
+            assert!(
+                !execute,
+                "Articulated reference execution uses the WebGPU comparison entry points"
+            );
+            fs::write(
+                root.join("multibody-layout.json"),
+                serde_json::to_vec_pretty(&multibody_layout::layout()).unwrap(),
+            )
+            .unwrap();
+        }
         upload.contact_reduction = if matches!(args[3].as_str(), "suite" | "suite-twist") {
             !name.contains("unreduced")
         } else {

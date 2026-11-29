@@ -278,7 +278,9 @@ def validate_program(program):
             or type(bindings["dispatch_word_offset"]) is not int
             or bindings["dispatch_word_offset"] != virtual["word"]
         ):
-            raise ValueError("Dispatch pointer offset differs from validated virtual grid")
+            raise ValueError(
+                "Dispatch pointer offset differs from validated virtual grid"
+            )
         if indirect is not None:
             if (
                 not isinstance(indirect, dict)
@@ -310,7 +312,12 @@ def lower_program(plans, arrays, target, iterations=1, *, session=None):
 
         build_kernel = cache(virtual_kernel)
         plans = [
-            virtualize(plan, arrays, bind_descriptor=target == "cuda", build_kernel=build_kernel)
+            virtualize(
+                plan,
+                arrays,
+                bind_descriptor=target == "cuda",
+                build_kernel=build_kernel,
+            )
             for plan in plans
         ]
 

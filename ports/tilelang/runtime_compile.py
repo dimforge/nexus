@@ -118,7 +118,9 @@ def specialize(
     ]
     shape_kinds = shapes[:, layout["shape"]["a"] + 3]
     if target == "cuda" and not contact_reduction:
-        case["analytic_pairs_only"] = analytic_pairs_only(shape_kinds, layout["shape_types"])
+        case["analytic_pairs_only"] = analytic_pairs_only(
+            shape_kinds, layout["shape_types"]
+        )
     case["has_composite_shapes"] = bool(
         np.isin(
             shape_kinds,
@@ -129,6 +131,10 @@ def specialize(
         1, case["collider_count"].bit_length()
     )
     validate_case(layout, case, initial)
+    if "articulations" in json.loads((archive / "scene.json").read_text()):
+        from multibody_scene import prepare
+
+        prepare(archive, output, layout, case, initial, target)
     before = perf_counter()
     cache = None
     if cache_directory is not None:

@@ -197,3 +197,7 @@ path = "src/color_requirements.rs"
 [[bin]]
 name = "schedule-variants"
 path = "src/schedule_variants.rs"
+
+[[bin]]
+name = "multibody"
+path = "src/multibody.rs"

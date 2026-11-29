@@ -5,7 +5,9 @@ shared-buffer allocation see the actual virtual index. Never rewrite emitted C++
 """
 
 
-def virtualize(plan, arrays, physical_limit=256, *, bind_descriptor=False, build_kernel=None):
+def virtualize(
+    plan, arrays, physical_limit=256, *, bind_descriptor=False, build_kernel=None
+):
     if type(physical_limit) is not int or not 1 <= physical_limit <= 65535:
         raise ValueError("Invalid physical workgroup limit")
     indirect = plan.get("indirect")
@@ -22,8 +24,11 @@ def virtualize(plan, arrays, physical_limit=256, *, bind_descriptor=False, build
         raise ValueError("Virtual dispatch outside storage")
     build_kernel = build_kernel or virtual_kernel
     function = build_kernel(
-        plan["kernel"], capacity, physical,
-        3 if bind_descriptor else initial.size, 0 if bind_descriptor else word,
+        plan["kernel"],
+        capacity,
+        physical,
+        3 if bind_descriptor else initial.size,
+        0 if bind_descriptor else word,
     )
     result = dict(
         plan,

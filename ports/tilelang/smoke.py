@@ -232,7 +232,8 @@ def run_smoke(target, output, budget):
             finally:
                 with lock:
                     step.update(
-                        status=status, elapsed_seconds=round(time.monotonic() - before, 3)
+                        status=status,
+                        elapsed_seconds=round(time.monotonic() - before, 3),
                     )
                     write_json(path, receipt)
 

@@ -60,6 +60,16 @@ does not establish device execution,
 synchronization or performance. Setup and reproduction commands live in
 `../BACKENDS.md`; detailed run outputs remain ignored local artifacts.
 
+## Articulated CUDA simulation
+
+`rbd.multibody.kinematics3d` and `rbd.multibody.dynamics3d` cover reduced-coordinate
+kinematics, explicit Coriolis dynamics, internal joint constraints and contacts
+against static scenery, with one substep. Keep paired Rust/TileLang shader
+modules and shared validation helpers separate from replay tools. WebGPU
+comparisons use tolerances rather than bitwise float equality, with checkpoint
+and independent solver checks. PhysMark comparisons extend through 8,192
+environments. Unsupported articulated features remain explicit in the contracts.
+
 ## Remaining performance work
 
 - `remaining-launch-policy`: Small hub/round-completion stages still use capacity grids, and all-color fusion uses the specialization capacity heuristic. These are bounded remaining launch-policy differences, not a claim of performance equivalence.

@@ -142,13 +142,17 @@ def make_program(layout, case, target):
                     "colored_warmstart": K.gpu_warmstart_constraints_fused,
                 }[op]
             cache[op] = factory(
-                layout, dict(case, native_color_range=True, fused_colors=use_fused), target
+                layout,
+                dict(case, native_color_range=True, fused_colors=use_fused),
+                target,
             )
         plans.append(
             {
                 "name": f"{op}_{i}",
                 "kernel": cache[op],
-                "blocks": case["batches"] if fused and op != "colored_cached" else case["groups"],
+                "blocks": case["batches"]
+                if fused and op != "colored_cached"
+                else case["groups"],
                 "threads": 64,
                 "buffer_map": {n: color if n == "Color" else n for n in BUFFERS},
             }

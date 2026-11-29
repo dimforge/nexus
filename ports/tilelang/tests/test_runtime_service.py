@@ -44,10 +44,13 @@ class RuntimeServiceTests(unittest.TestCase):
             directory = Path(tmp) / "variant"
             value = variant(8)
             write_variant(directory, value)
+
             # A raw pipe may accept only part of a binary payload on each write.
             class ShortBinaryPipe(io.BytesIO):
                 def write(self, data):
-                    return super().write(data[:3] if isinstance(data, memoryview) else data)
+                    return super().write(
+                        data[:3] if isinstance(data, memoryview) else data
+                    )
 
             raw = ShortBinaryPipe()
             output = io.TextIOWrapper(raw, encoding="utf-8", write_through=True)

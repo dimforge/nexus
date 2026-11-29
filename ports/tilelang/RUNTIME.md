@@ -120,6 +120,17 @@ before commit. Palette values above 63 and unresolved coloring fail explicitly.
 Native hubs use ordinary body slots followed by split slots; compare atomic
 reservations by ownership and membership, while retaining exact counts and guards.
 
+## Articulated CUDA scenes
+
+CUDA supports reduced-coordinate kinematics, explicit Coriolis dynamics, internal
+motors/limits, dry joint friction and couplings, and contacts with static scenery,
+using one substep. `set_multibody_motor_target` retargets an existing motor between
+steps. Integrated coordinates live in the workspace; link poses are published by
+forward kinematics at the start of the step, following Rust GPU ordering.
+The multibody contracts retain exact integer/pivot checks, independent solve
+residuals and scoped floating-point tolerances. Unsupported articulated inputs
+fail explicitly; this does not qualify other backends or long trajectories.
+
 ## Scheduling and caches
 
 Colors execute in dependency order. Ordered scatter warmstart can accumulate

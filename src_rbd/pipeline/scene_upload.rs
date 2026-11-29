@@ -1,4 +1,4 @@
-//! Typed ordinary-body inputs shared with alternative execution backends.
+//! Typed rigid and articulated body inputs shared with alternative execution backends.
 use super::RbdState;
 use crate::math::Pose;
 use crate::shaders::{
@@ -12,7 +12,7 @@ use khal::backend::{Backend, GpuBackend, GpuBackendError, GpuBuffer};
 #[cfg(any(feature = "webgpu", feature = "metal", feature = "cuda"))]
 use khal::backend::{Buffer, Encoder};
 
-/// Native typed inputs for starting an ordinary-body simulation from current state.
+/// Native typed inputs for starting a rigid-body simulation from current state.
 ///
 /// Arrays retain Nexus's batch-interleaved layout and allocated padding. Body and
 /// collider indices are distinct; use `batch_indices` and `collider_parents` rather
@@ -21,9 +21,10 @@ use khal::backend::{Buffer, Encoder};
 ///
 /// This is a cold-start input, not a continuation checkpoint: contact impulses,
 /// recycling, coloring and solver scratch are rebuilt by the receiving backend.
-/// Articulated multibodies are outside this representation.
 #[derive(Clone)]
 pub struct RbdSceneUpload {
+    /// Reduced-coordinate state when this scene contains articulated multibodies.
+    pub articulations: Option<RbdArticulationUpload>,
     /// Active counts, per-batch stride and native capacities.
     pub batch_indices: BatchIndices,
     /// Native solver parameters; `dt` is the substep duration.
@@ -60,6 +61,34 @@ pub struct RbdSceneUpload {
     pub joint_color_ends: Vec<u32>,
 }
 
+/// Native topology, generalized initial conditions and actuator state. Solver scratch
+/// is rebuilt from these arrays on the receiving device.
+#[derive(Clone)]
+pub struct RbdArticulationUpload {
+    /// Native broad-phase selection at upload time.
+    pub brute_force: bool,
+    /// Live coefficients used by the generalized constraint solver.
+    pub softness: crate::shaders::dynamics::ConstraintSoftness,
+    /// Per-articulation regions and root flags in native interleaved order.
+    pub infos: Vec<crate::shaders::dynamics::MultibodyInfo>,
+    /// Quad-interleaved topology, local mass properties and controls.
+    pub statics: Vec<glamx::UVec4>,
+    /// Reduced coordinates, link transforms, spatial velocities and applied wrenches.
+    pub workspace: Vec<glamx::Vec4>,
+    /// Generalized velocities and per-DOF parameter sections.
+    pub dofs: Vec<f32>,
+    /// Native per-environment actuator delay state.
+    pub delay: Vec<f32>,
+    /// Coupled coordinate definitions.
+    pub couplings: Vec<crate::shaders::dynamics::MbDofCoupling>,
+    /// Global interleaved body index to local articulation and link.
+    pub body_to_link: Vec<[u32; 2]>,
+    /// Number of active colors for loop-closing impulse joints.
+    pub impulse_joint_colors: u32,
+    /// Number of active contact sensor bindings.
+    pub contact_sensors: u32,
+}
+
 impl RbdState {
     /// Solver configuration used to build a scene upload, including the substep duration.
     pub fn solver_parameters(&self) -> RbdSimParams {
@@ -78,6 +107,7 @@ impl RbdState {
         }
         // Adding an upload field must also classify how a live adapter detects its edits.
         let RbdSceneUpload {
+            articulations,
             batch_indices,
             local_mass,
             collider_local_poses,
@@ -96,7 +126,25 @@ impl RbdState {
             body_poses: _,
             velocities: _,
         } = upload;
-        self.multibodies.is_empty()
+        let mb = &self.multibodies;
+        let same_articulations = match articulations {
+            None => mb.is_empty(),
+            Some(a) => {
+                !mb.is_empty()
+                    && a.brute_force == self.uses_brute_force_broad_phase()
+                    && matches(
+                        mb.constraint_softness().buffer(),
+                        std::slice::from_ref(&a.softness),
+                    )
+                    && matches(mb.multibody_info().buffer(), &a.infos)
+                    && matches(mb.links_static().buffer(), &a.statics)
+                    && matches(mb.body_to_link().buffer(), &a.body_to_link)
+                    && matches(mb.dof_couplings().buffer(), &a.couplings)
+                    && a.impulse_joint_colors == mb.mb_imp_joint_num_colors()
+                    && a.contact_sensors == mb.num_contact_sensors()
+            }
+        };
+        same_articulations
             && matches(
                 self.batch_indices.buffer(),
                 std::slice::from_ref(batch_indices),
@@ -120,21 +168,38 @@ impl RbdState {
     /// This does not mutate or step the state. Submitted work must be complete
     /// before calling, and callers must not mutate its buffers concurrently. The
     /// receiving backend must validate its supported features and rebuild solver
-    /// scratch and contact persistence. This method rejects articulated multibodies
-    /// instead of silently discarding their dynamics.
+    /// scratch and contact persistence.
     pub async fn read_scene_upload(
         &self,
         backend: &GpuBackend,
     ) -> Result<RbdSceneUpload, GpuBackendError> {
-        if !self.multibodies.is_empty() {
-            return Err(GpuBackendError::Unsupported(
-                "ordinary scene upload does not include articulated multibodies",
-            ));
-        }
+        let mb = &self.multibodies;
+        let articulations = if mb.is_empty() {
+            None
+        } else {
+            Some(RbdArticulationUpload {
+                brute_force: self.uses_brute_force_broad_phase(),
+                softness: backend
+                    .slow_read_vec(mb.constraint_softness().buffer())
+                    .await?[0],
+                infos: backend.slow_read_vec(mb.multibody_info().buffer()).await?,
+                statics: backend.slow_read_vec(mb.links_static().buffer()).await?,
+                workspace: backend.slow_read_vec(mb.links_workspace().buffer()).await?,
+                dofs: backend.slow_read_vec(mb.dof_state().buffer()).await?,
+                delay: backend
+                    .slow_read_vec(mb.motor_delay_state().buffer())
+                    .await?,
+                couplings: backend.slow_read_vec(mb.dof_couplings().buffer()).await?,
+                body_to_link: backend.slow_read_vec(mb.body_to_link().buffer()).await?,
+                impulse_joint_colors: mb.mb_imp_joint_num_colors(),
+                contact_sensors: mb.num_contact_sensors(),
+            })
+        };
         let batch_indices = backend.slow_read_vec(self.batch_indices.buffer()).await?[0];
         let gravity = backend.slow_read_vec(self.gravity.buffer()).await?[0];
         let joints = self.joints.read_upload(backend).await?;
         Ok(RbdSceneUpload {
+            articulations,
             batch_indices,
             params: self.sim_params_cpu,
             gravity,

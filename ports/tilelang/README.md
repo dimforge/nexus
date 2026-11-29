@@ -6,6 +6,10 @@ module paths, symbols and numerical behavior. It runs on C and Metal, with CUDA 
 implemented code alone does not establish backend qualification. MPM and 2D are
 outside this port's scope. Ascend execution and synchronization need NPU testing.
 
+CUDA also supports reduced-coordinate articulations with explicit Coriolis, one
+substep, internal constraints and contacts against static scenery. Other
+articulated features remain explicitly unsupported in the contracts.
+
 ## Layout and maintenance
 
 - `shaders/` mirrors `src_rbd_shaders`; keep corresponding Rust symbol names.

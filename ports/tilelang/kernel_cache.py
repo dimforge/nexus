@@ -19,7 +19,6 @@ import threading
 import uuid
 from types import SimpleNamespace
 
-from replay import ROOT
 
 SCHEMA = 2
 ENVIRONMENT = (

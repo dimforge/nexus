@@ -13,6 +13,11 @@ pub mod upload_cases;
 #[cfg(feature = "runtime")]
 pub mod runtime;
 
+#[cfg(feature = "webgpu-comparison")]
+pub mod multibody_comparison;
+#[cfg(feature = "webgpu-comparison")]
+mod multibody_joint_comparison;
+
 #[cfg(any(feature = "metal", feature = "runtime"))]
 pub mod checkpoint;
 

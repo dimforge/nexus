@@ -118,15 +118,21 @@ class VirtualDispatch(unittest.TestCase):
         kernel = reverse_kernel("cuda")
         plans = [
             dict(
-                name=f"color-{word}", kernel=kernel, blocks=16, threads=64,
-                buffer_map={"X": "X"}, indirect={"buffer": "Grid", "word": word},
+                name=f"color-{word}",
+                kernel=kernel,
+                blocks=16,
+                threads=64,
+                buffer_map={"X": "X"},
+                indirect={"buffer": "Grid", "word": word},
             )
             for word in (0, 3)
         ]
         sources, program = lower_program(plans, arrays, "cuda")
         self.assertEqual(len(compact_sources(sources, program)), 1)
         first, second = [stage["bindings"] for stage in program["stages"]]
-        self.assertEqual((first["dispatch_word_offset"], second["dispatch_word_offset"]), (0, 3))
+        self.assertEqual(
+            (first["dispatch_word_offset"], second["dispatch_word_offset"]), (0, 3)
+        )
         second["dispatch_word_offset"] = 0
         with self.assertRaisesRegex(ValueError, "pointer offset"):
             validate_program(program)

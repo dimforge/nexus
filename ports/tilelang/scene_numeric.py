@@ -42,7 +42,10 @@ def constraint_geometry(l, c, r):
             continue
         slot = int(r["Indices"][cid])
         base = slot // 32 * l["tile_words"] + slot % 32 * 4
-        vector = lambda name, base=base: values[base + h[name] : base + h[name] + 3]
+
+        def vector(name, base=base):
+            return values[base + h[name] : base + h[name] + 3]
+
         normal, tangent = vector("normal"), vector("tangent")
         axes = [normal, tangent, np.cross(normal, tangent)]
         np.testing.assert_allclose(
@@ -157,7 +160,10 @@ def impulse_response(l, r, cid):
     base = slot // 32 * l["tile_words"] + slot % 32 * 4
     tile = r["Tiles"]
     v = tile.view(np.float32).astype(float)
-    vector = lambda off: v[off : off + 3]
+
+    def vector(off):
+        return v[off : off + 3]
+
     normal, tangent = vector(base + h["normal"]), vector(base + h["tangent"])
     bitangent = np.cross(normal, tangent)
     force = np.zeros(3)

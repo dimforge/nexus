@@ -34,11 +34,16 @@ class DeviceCompilerTests(unittest.TestCase):
         device.compiler.compile.side_effect = build
         device._load_function = load
         stages = [
-            {"source": name, "bindings": {"entry": "k", "buffers": ["X"], "blocks": i + 1}}
+            {
+                "source": name,
+                "bindings": {"entry": "k", "buffers": ["X"], "blocks": i + 1},
+            }
             for i, name in enumerate(("a", "b", "a"))
         ]
         with patch.dict(os.environ, NEXUS_TILELANG_COMPILE_JOBS="2"):
-            result = device.compile_program({"a": "first", "b": "second"}, stages, Path("."))
+            result = device.compile_program(
+                {"a": "first", "b": "second"}, stages, Path(".")
+            )
         self.assertEqual(result, ["first", "second", "first"])
         self.assertEqual(device.compiler.compile.call_count, 2)
 
@@ -51,25 +56,40 @@ class DeviceCompilerTests(unittest.TestCase):
         self.assertEqual("-Xcompiler=/Zc:preprocessor" in command, os.name == "nt")
 
     def test_strict_flags_cache_reuse_corruption_and_failed_build_logs(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ):
+        with (
+            tempfile.TemporaryDirectory(prefix="compiler fixture ") as tmp,
+            patch.dict(os.environ),
+        ):
             os.environ.pop("NEXUS_TILELANG_DEVICE_CACHE", None)
             root = Path(tmp)
             for target in ("cuda", "ascend"):
                 (root / "src/tl_templates" / target).mkdir(parents=True)
-            executable = root / "fake-compiler"
-            executable.write_text(
+            script = root / "fake-compiler.py"
+            script.write_text(
                 f"#!{sys.executable}\n"
                 + """import sys
 from pathlib import Path
-if '--version' in sys.argv:
- print('TEST ONLY compiler 1');raise SystemExit(0)
-source=next(Path(a) for a in sys.argv if a.endswith(('.cu','.asc')))
-if 'FAIL_TEST' in source.read_text():
- print('TEST ONLY intentional compile failure');raise SystemExit(2)
-Path(sys.argv[sys.argv.index('-o')+1]).write_bytes(b'TEST ONLY binary')
-"""
+
+if "--version" in sys.argv:
+    print("TEST ONLY compiler 1")
+    raise SystemExit(0)
+
+source = next(Path(arg) for arg in sys.argv if arg.endswith((".cu", ".asc")))
+if "FAIL_TEST" in source.read_text():
+    print("TEST ONLY intentional compile failure")
+    raise SystemExit(2)
+
+output = Path(sys.argv[sys.argv.index("-o") + 1])
+output.write_bytes(b"TEST ONLY binary")
+""",
+                encoding="utf8",
             )
-            executable.chmod(0o755)
+            if os.name == "nt":
+                executable = root / "fake-compiler.cmd"
+                executable.write_text(f'@echo off\n"{sys.executable}" "{script}" %*\n')
+            else:
+                executable = script
+                executable.chmod(0o755)
             compiler = DeviceCompiler("cuda", executable=executable, templates=root)
             bindings = {"entry": "kernel", "buffers": ["X"], "shared_memory_bytes": 256}
             binary, receipt = compiler.compile("example", bindings, root / "cache")

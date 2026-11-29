@@ -21,7 +21,7 @@ class PreparationTests(unittest.TestCase):
         types = {"ball": 7, "cuboid": 19}
         for kinds in ([], [7], [19], [7, 19, 7]):
             self.assertTrue(analytic_pairs_only(kinds, types))
-        for kinds in ([3], [19, 7, 3], [0xffffffff, 19]):
+        for kinds in ([3], [19, 7, 3], [0xFFFFFFFF, 19]):
             self.assertFalse(analytic_pairs_only(kinds, types))
 
     def test_import_graph_tracks_helpers_packages_new_imports_not_tests(self):

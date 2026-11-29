@@ -90,7 +90,11 @@ class DeviceFrames(unittest.TestCase):
                     yield False
                 else:
                     commands = []
-                    with patch.object(device, "launch", side_effect=lambda *args: commands.append(args)):
+                    with patch.object(
+                        device,
+                        "launch",
+                        side_effect=lambda *args: commands.append(args),
+                    ):
                         yield True
                     recorded[key] = commands
                 for args in recorded[key]:

@@ -167,7 +167,33 @@ def make_program(l, c, target):
         collider_count=collider_count,
         iterations=1,
     )
-    program("canonical", canonical_kernels.make_program(l, cc, target), cm)
+    if c.get("canonicalize_contacts", True):
+        program("canonical", canonical_kernels.make_program(l, cc, target), cm)
+    if c.get("articulations"):
+        from multibody_scene import append_frame
+        from scene_execution import apply_indirect_dispatches
+
+        append_frame(plans, l, c, target)
+        if "Trajectory" in sizes:
+            from trajectory_kernels import make_kernel as trajectory_kernel
+
+            add(
+                "record_frame",
+                trajectory_kernel(l, c, target),
+                {
+                    "Poses": "FramePoses",
+                    "Velocities": "Velocities",
+                    "Trajectory": "Trajectory",
+                    "FrameIndex": "FrameIndex",
+                },
+                active_groups,
+            )
+            add(
+                "advance_frame",
+                memory_kernels.increment(sizes["FrameIndex"], target),
+                {"Data": "FrameIndex"},
+            )
+        return apply_indirect_dispatches(plans, l, c, target)
     lm = identity(LINK)
     lm.update(BodyIsMultibody="IsMultibody", Params="RbdParams")
     lc = local(

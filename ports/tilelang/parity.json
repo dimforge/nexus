@@ -2442,6 +2442,42 @@
       "test_command": "python ports/tilelang/color_requirement_replay.py --operation color_requirements --target c",
       "operation": "color_requirements",
       "runner": "color_requirement_replay.py"
+    },
+    {
+      "id": "rbd.multibody.kinematics3d",
+      "coverage": "Reduced-coordinate integration and 3D forward kinematics with spatial velocities. Accelerations supplied by the caller.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/multibody/integrate.rs::gpu_mb_integrate_velocities",
+        "src_rbd_shaders/dynamics/multibody/compute_dynamics_pre.rs::gpu_mb_kinematics_serial",
+        "src_rbd_shaders/dynamics/multibody/integrate.rs::gpu_mb_integrate",
+        "src_rbd_shaders/dynamics/multibody/utils.rs::MultibodyLinkStatic::body_to_parent",
+        "src_rbd_shaders/dynamics/multibody/ws_soa.rs::WsAddr",
+        "src_rbd_shaders/dynamics/multibody/link_static_soa.rs::LinkStatics"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/compute_dynamics_pre.py::gpu_mb_kinematics_serial",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/multibody_kinematics.json",
+      "test_command": "python ports/tilelang/multibody_replay.py --operation multibody_kinematics --target c",
+      "runner": "multibody_replay.py",
+      "operation": "multibody_kinematics"
+    },
+    {
+      "id": "rbd.multibody.dynamics3d",
+      "coverage": "Explicit 3D dynamics, motors and joint limits, contact response columns and coupled normal/friction solve on CUDA.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/multibody/compute_dynamics_pre.rs::gpu_mb_compute_dynamics_pre",
+        "src_rbd_shaders/dynamics/multibody/gravity_and_lu.rs::gpu_mb_gravity_and_lu",
+        "src_rbd_shaders/dynamics/multibody/recursive_forces.rs::gpu_mb_recursive_forces",
+        "src_rbd_shaders/dynamics/multibody/joint_constraints.rs::gpu_mb_init_joint_constraints",
+        "src_rbd_shaders/dynamics/multibody/contact_constraints.rs::gpu_mb_finalize_contact_constraints",
+        "src_rbd_shaders/dynamics/multibody/solve_constraints.rs::gpu_mb_solve_constraints"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/contact_constraints.py::gpu_mb_finalize_contact_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/multibody_dynamics.json",
+      "test_command": "python ports/tilelang/multibody_robot_replay.py --operation multibody_dynamics --target cuda",
+      "runner": "multibody_robot_replay.py",
+      "operation": "multibody_dynamics"
     }
   ],
   "targets": [

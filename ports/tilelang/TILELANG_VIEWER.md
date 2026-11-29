@@ -2,9 +2,12 @@
 
 The optional `tilelang` feature adds generated C, CUDA, Ascend and (with `metal`) Metal solvers
 in the existing 3D testbed. Ordinary rigid bodies, collision shapes and impulse
-joints use the native Nexus scene conversion and the TileLang runtime. MPM and
-articulated multibodies report an error and pause. CUDA/Ascend selections are prepared for initial device testing; vendor compilation
-and execution remain unqualified. See [device setup](BACKENDS.md).
+joints use the native Nexus scene conversion and the TileLang runtime. CUDA also
+supports 3D reduced-coordinate robots with explicit Coriolis, one substep,
+internal joints and ground contacts. The PhysMark Go1 and T1 use this schedule.
+MPM and unsupported articulation configurations pause with an error. See the
+[articulated contract](contracts/multibody_dynamics.json)
+and [device setup](BACKENDS.md).
 
 This is a source-checkout feature. The existing release-packaging script omits
 `tilelang` from the published viewer manifest until the standalone runtime is
@@ -14,9 +17,9 @@ published; normal registry viewer releases keep their existing backends.
 
 Use Python 3.13, the [pinned TileLang requirements](requirements.txt),
 a C++17 compiler, and Rust 1.98.1. Metal additionally needs Apple silicon and the
-Xcode command-line tools. The port's POSIX compiler runner does not currently
-support native Windows; C execution is available on the supported Linux/macOS
-setup. See the [port setup](README.md).
+Xcode command-line tools. On Windows, use an x64 Visual Studio developer shell
+and the C++/CUDA tools described in [BACKENDS.md](BACKENDS.md). See the
+[port setup](README.md) for the shared environment requirements.
 
 From the repository root:
 
@@ -28,6 +31,14 @@ python3 scripts/run_tilelang_testbed.py --python ports/tilelang/.venv/bin/python
 # On Apple silicon:
 python3 scripts/run_tilelang_testbed.py --python ports/tilelang/.venv/bin/python --backend metal --compare
 ```
+
+On Windows, after setting up the compiler environment:
+
+```sh
+python scripts/run_tilelang_testbed.py --python ports/tilelang/.venv/Scripts/python.exe --backend cuda --release
+```
+
+Leave `--compare` off for performance measurements.
 
 The launcher builds with the `tilelang` feature, disables mutable-reference
 `noalias` for khal's CPU backend, and verifies the LLVM attributes before running.

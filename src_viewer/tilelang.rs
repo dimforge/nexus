@@ -233,11 +233,6 @@ fn validate_scene(state: &NexusState) -> Result<(), String> {
                 .into(),
         );
     }
-    if state.counts().multibodies != 0 {
-        return Err(
-            "Articulated multibodies are deferred; select a Rust backend for this scene".into(),
-        );
-    }
     if state.rbd.is_none() {
         return Err("The scene has no rigid-body state".into());
     }
@@ -303,6 +298,11 @@ impl TileLangDriver {
         let mut expected = self.original_options.clone();
         expected.workspace = options.workspace.clone();
         if !self.restartable || expected != *options {
+            return Ok(false);
+        }
+        // Generalized coordinates and held actuator values are part of an articulated
+        // initial condition. Re-export them when switching or restarting the demo.
+        if self.simulation.initial_upload().articulations.is_some() {
             return Ok(false);
         }
         let backend = GpuBackend::Cpu;

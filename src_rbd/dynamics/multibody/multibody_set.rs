@@ -651,6 +651,21 @@ impl GpuMultibodySet {
         &self.links_static
     }
 
+    /// Native per-batch coupling descriptors for reduced-coordinate solver backends.
+    pub fn dof_couplings(&self) -> &Tensor<MbDofCoupling> {
+        &self.dof_couplings
+    }
+
+    /// Current actuator-delay ticks, delays and previous targets for each environment.
+    pub fn motor_delay_state(&self) -> &Tensor<f32> {
+        &self.motor_delay_state
+    }
+
+    /// Contact and joint coefficients for the current multibody substep.
+    pub fn constraint_softness(&self) -> &Tensor<ConstraintSoftness> {
+        &self.constraint_softness
+    }
+
     /// Number of link slots per environment (the stride of
     /// [`Self::links_workspace`] and `links_static`).
     pub fn links_per_batch(&self) -> u32 {

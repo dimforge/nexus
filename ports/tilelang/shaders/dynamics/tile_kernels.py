@@ -189,7 +189,8 @@ def gpu_scale_constraint_impulses(layout):
         @T.macro
         def twist_one(Tiles, Buckets, BatchIds, Params, i):
             end = T.cast(BatchIds[b["num_batches"]], "int32") * T.cast(
-                BatchIds[b["solver_color_buckets_stride"]], "int32")
+                BatchIds[b["solver_color_buckets_stride"]], "int32"
+            )
             if i < T.cast(Buckets[end - 1], "int32"):
                 apply(Tiles, i, f32(Params, layout["warmstart_coefficient"]))
 
@@ -398,7 +399,9 @@ def _colored_constraint_body(layout, case, operation):
     if case.get("fused_colors", False):
 
         @T.macro
-        def fused(Tiles, Velocities, Poses, RbdParams, Buckets, BatchIds, Color, Mode, gid):
+        def fused(
+            Tiles, Velocities, Poses, RbdParams, Buckets, BatchIds, Color, Mode, gid
+        ):
             Params = T.alloc_local((6,), "float32")
             coefficients(RbdParams, Params)
             nb = T.Cast("int32", BatchIds[batch["num_batches"]])
@@ -446,7 +449,9 @@ def gpu_warmstart_constraints_fused(layout, case, target):
     validate_layout(layout)
     from colored_kernels import make_kernel
 
-    return make_kernel(layout, dict(case, fused_colors=True), target, "colored_warmstart")
+    return make_kernel(
+        layout, dict(case, fused_colors=True), target, "colored_warmstart"
+    )
 
 
 def _transfer_twist_contact_impulses(layout):

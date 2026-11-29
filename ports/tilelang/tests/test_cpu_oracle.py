@@ -20,9 +20,22 @@ class CpuOracleTests(unittest.TestCase):
             solver = root / relative
             solver.parent.mkdir(parents=True)
             source = (cpu_oracle.HERE.parents[1] / relative).read_text(encoding="utf-8")
-            env = dict(cpu_oracle.environment(), CARGO_MANIFEST_DIR=str(manifest), OUT_DIR=folder)
+            env = dict(
+                cpu_oracle.environment(),
+                CARGO_MANIFEST_DIR=str(manifest),
+                OUT_DIR=folder,
+            )
             binary = root / ("extract.exe" if os.name == "nt" else "extract")
-            cpu_oracle.run(["rustc", cpu_oracle.REFERENCE / "build.rs", "--edition=2024", "-o", binary], env)
+            cpu_oracle.run(
+                [
+                    "rustc",
+                    cpu_oracle.REFERENCE / "build.rs",
+                    "--edition=2024",
+                    "-o",
+                    binary,
+                ],
+                env,
+            )
             generated = []
             for newline in ("\n", "\r\n"):
                 solver.write_text(source, encoding="utf-8", newline=newline)

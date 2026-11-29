@@ -25,7 +25,10 @@ def geometry(l, raw, base, count):
     """Reconstruct masses, central response and angular radius from geometry in f64."""
     h, t = l["header"], l["twist"]
     v = raw.view(np.float32)
-    vec = lambda off: v[base + off : base + off + 3].astype(float)
+
+    def vec(off):
+        return v[base + off : base + off + 3].astype(float)
+
     normal, tangent = vec(h["normal"]), vec(h["tangent"])
     axes = [normal, tangent, np.cross(normal, tangent)]
     np.testing.assert_allclose(

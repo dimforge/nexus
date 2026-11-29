@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "scope": "3D rigid-body execution-path implementation and Rust module representations. Capability completion means its registered simulation/query path is implemented, not that current target qualification has passed or every Rust convenience API has a Python object wrapper. Exact-source evidence and the completion gates remain separate. MPM, 2D and articulated multibodies are deferred.",
+  "scope": "3D rigid-body execution-path implementation and Rust module representations. Capability completion means its registered simulation/query path is implemented, not that current target qualification has passed or every Rust convenience API has a Python object wrapper. Exact-source evidence and the completion gates remain separate. MPM and 2D are deferred. Articulated 3D support is in progress.",
   "modules": [
     {
       "reference": "src_rbd_shaders/bounding_volumes/aabb.rs",
@@ -429,18 +429,35 @@
     {
       "reference": "src_rbd_shaders/dynamics/multibody/compute_dynamics_pre.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/compute_dynamics_pre.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.kinematics3d",
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "forward_kinematics",
+        "propagate_velocities",
+        "gpu_mb_kinematics_serial",
+        "dof_owner",
+        "update_body_jacobians_direct"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/multibody/contact_constraints.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/contact_constraints.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "mb_contact_owner",
+        "gpu_mb_init_contact_constraints",
+        "fill_contact_jac_row",
+        "gpu_mb_finalize_contact_constraints",
+        "gpu_mb_transfer_contact_warmstart"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/multibody/contact_sensor.rs",
@@ -453,10 +470,14 @@
     {
       "reference": "src_rbd_shaders/dynamics/multibody/crba.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/crba.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "mass_column"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/multibody/env_reset.rs",
@@ -469,10 +490,15 @@
     {
       "reference": "src_rbd_shaders/dynamics/multibody/gravity_and_lu.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/gravity_and_lu.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "apply_spring_forces",
+        "link_wrench"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/multibody/impulse_joint_constraints/helper.rs",
@@ -525,18 +551,28 @@
     {
       "reference": "src_rbd_shaders/dynamics/multibody/integrate.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/integrate.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.kinematics3d",
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "gpu_mb_integrate_velocities",
+        "gpu_mb_integrate"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/multibody/jacobian.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/jacobian.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "joint_jacobian_column"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/multibody/joint_columns_simd.rs",
@@ -549,26 +585,45 @@
     {
       "reference": "src_rbd_shaders/dynamics/multibody/joint_constraints.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/joint_constraints.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "gpu_mb_init_joint_constraints",
+        "gpu_mb_finalize_joint_constraints"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/multibody/link_static_soa.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/link_static_soa.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.kinematics3d",
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "ls_quad_index",
+        "ls_word_index",
+        "ls_int",
+        "ls_float"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/multibody/lu.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/lu.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "lu_factor_in_shared_packed",
+        "lu_triangular_solve_in_place_packed",
+        "factor_solve"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/multibody/lu_simd.rs",
@@ -589,26 +644,39 @@
     {
       "reference": "src_rbd_shaders/dynamics/multibody/recursive_forces.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/recursive_forces.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "gpu_mb_recursive_forces"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/multibody/scatter_motor.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/scatter_motor.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "gpu_mb_delay_tick"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/multibody/solve_constraints.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/solve_constraints.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "solve_joint_rows",
+        "solve_contact_rows"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/multibody/solve_simd.rs",
@@ -645,18 +713,32 @@
     {
       "reference": "src_rbd_shaders/dynamics/multibody/utils.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/utils.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.kinematics3d",
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "body_to_parent"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/multibody/ws_soa.rs",
       "implementation": "ports/tilelang/shaders/dynamics/multibody/ws_soa.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "No TileLang physics implementation."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.kinematics3d",
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "ws_word",
+        "ws_coord",
+        "ws_set_vec",
+        "ws_load",
+        "ws_world_inertia"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/dynamics/prep_render.rs",
@@ -1477,10 +1559,14 @@
     {
       "reference": "src_rbd_shaders/utils/linalg.rs",
       "implementation": "ports/tilelang/shaders/utils/linalg.py",
-      "coverage": "unported",
-      "operations": [],
-      "symbols": [],
-      "remaining": "These dense/interleaved matrix algorithms are used by articulated multibodies, explicitly deferred by the user. Active ordinary rigid-body/joint paths do not call this module."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "lu_solve_in_place"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
     },
     {
       "reference": "src_rbd_shaders/utils/mod.rs",
@@ -1968,11 +2054,13 @@
     {
       "id": "rbd.constraints.multibody",
       "description": "Multibody dynamics, constraints, sensors and reset",
-      "coverage": "unported",
-      "operations": [],
-      "remaining": "Unported.",
-      "required_for_completion": false,
-      "scope_reason": "Explicitly deferred by the user: initial port is 3D rigid bodies without articulated multibodies."
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.kinematics3d",
+        "rbd.multibody.dynamics3d"
+      ],
+      "remaining": "3D articulated kinematics, explicit forward dynamics, joint rows and contact solving. Mixed free bodies, implicit Coriolis, loop joints, sensors and 2D remain open.",
+      "required_for_completion": true
     },
     {
       "id": "rbd.contact.twist",

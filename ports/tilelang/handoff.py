@@ -322,6 +322,7 @@ def verify_results(bundle_root, returned, output, root=ROOT):
     from primitives import check_outputs as check_integer_outputs
     from radix_replay import check_outputs as check_radix_outputs
     from render_replay import check_outputs as check_render_outputs
+    from multibody_validation import check_outputs as check_multibody_kinematics
     from replay import check_outputs
     from runtime_restart_validation import (
         check_outputs as check_runtime_restart_outputs,
@@ -426,6 +427,7 @@ def verify_results(bundle_root, returned, output, root=ROOT):
                     "body_uniform_fields": check_body_uniform_outputs,
                     "color_requirement_fields": check_color_requirement_outputs,
                     "render_fields": check_render_outputs,
+                    "multibody_kinematics": check_multibody_kinematics,
                     "point_query_fields": check_point_query_outputs,
                     "shape_query_fields": check_shape_query_outputs,
                     "twist_fields": check_twist_outputs,

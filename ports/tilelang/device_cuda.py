@@ -248,7 +248,9 @@ class CudaDevice:
             bindings = stage["bindings"]
             source = sources[stage["source"]]
             key = (
-                source, bindings["entry"], tuple(bindings["buffers"]),
+                source,
+                bindings["entry"],
+                tuple(bindings["buffers"]),
                 bindings.get("shared_memory_bytes", 0),
             )
             jobs.setdefault(key, (source, bindings))
@@ -262,8 +264,9 @@ class CudaDevice:
             results = pool.map(build, jobs.values())
             functions = {
                 key: self._load_function(binary, receipt, bindings)
-                for (key, (_, bindings)), (binary, receipt)
-                in zip(jobs.items(), results, strict=True)
+                for (key, (_, bindings)), (binary, receipt) in zip(
+                    jobs.items(), results, strict=True
+                )
             }
         self.environment["device_compiler"] = self.compiler.identity
         return [functions[key] for key in order]
@@ -307,7 +310,9 @@ class CudaDevice:
                     yield True
                 finally:
                     self.check("cuStreamEndCapture", self.stream, C.byref(graph))
-                self.check("cuGraphInstantiate_v2", C.byref(executable), graph, None, None, 0)
+                self.check(
+                    "cuGraphInstantiate_v2", C.byref(executable), graph, None, None, 0
+                )
             finally:
                 if graph:
                     self.check("cuGraphDestroy", graph)

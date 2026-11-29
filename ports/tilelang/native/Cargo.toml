@@ -55,5 +55,9 @@ name = "compare-cuda-webgpu"
 required-features = ["webgpu-comparison"]
 
 [[bin]]
+name = "multibody-reference"
+required-features = ["webgpu-comparison"]
+
+[[bin]]
 name = "runtime-reference"
 required-features = ["scene-upload"]

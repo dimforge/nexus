@@ -40,13 +40,16 @@ def check(l, c, b, r, k):
     initial, _, iv, iw = state(l, c, b)
     dynamic = np.arange(nb, n)
     inertia = 1 / 6
-    energy = lambda p, v, w: float(
-        np.sum(
-            0.5 * np.sum(v[dynamic] ** 2, axis=1)
-            + 0.5 * inertia * np.sum(w[dynamic] ** 2, axis=1)
-            + 9.81 * p[dynamic, 1]
+
+    def energy(p, v, w):
+        return float(
+            np.sum(
+                0.5 * np.sum(v[dynamic] ** 2, axis=1)
+                + 0.5 * inertia * np.sum(w[dynamic] ** 2, axis=1)
+                + 9.81 * p[dynamic, 1]
+            )
         )
-    )
+
     e0 = energy(initial, iv, iw)
     upper = (
         e0 * (1 + k["physics"]["energy_relative_allowance"])

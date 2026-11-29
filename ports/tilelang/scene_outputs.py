@@ -286,11 +286,14 @@ def check_collision(l, c, b, a, e, contract):
             err_msg="Canonical copied contact",
         )
         fields = l["contact"]
-        key = lambda row, fields=fields: (
-            int(row[fields["colliders"]]),
-            int(row[fields["colliders"] + 1]),
-            int(row[fields["subshape"]]),
-        )
+
+        def key(row, fields=fields):
+            return (
+                int(row[fields["colliders"]]),
+                int(row[fields["colliders"] + 1]),
+                int(row[fields["subshape"]]),
+            )
+
         live = [key(row) for row in ordered if row[length]]
         if live != sorted(live) or len(set(live)) != len(live):
             raise AssertionError("Canonical contact identity order")

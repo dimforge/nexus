@@ -61,16 +61,25 @@ class DeviceFrameSession(CpuFrameSession):
     def _compile(self, index):
         if index not in self.loaded_programs:
             v = self.variants[index]
-            self.condition_gates[index] = tuple(sorted({
-                condition["gate"] for condition in v["manifest"].get("conditions", {}).values()
-            }))
+            self.condition_gates[index] = tuple(
+                sorted(
+                    {
+                        condition["gate"]
+                        for condition in v["manifest"].get("conditions", {}).values()
+                    }
+                )
+            )
             stages = v["manifest"]["program"]["stages"]
             compile_program = getattr(self.device, "compile_program", None)
             if compile_program is not None:
-                self.loaded_programs[index] = compile_program(v["sources"], stages, self.directory)
+                self.loaded_programs[index] = compile_program(
+                    v["sources"], stages, self.directory
+                )
             else:
                 self.loaded_programs[index] = [
-                    self.device.compile(v["sources"][s["source"]], s["bindings"], self.directory)
+                    self.device.compile(
+                        v["sources"][s["source"]], s["bindings"], self.directory
+                    )
                     for s in stages
                 ]
         return self.loaded_programs[index]
@@ -87,7 +96,10 @@ class DeviceFrameSession(CpuFrameSession):
             # and the current cache bindings can change a segment's launches.
             gates = self.condition_gates[self.current]
             key = (
-                id(self.storage), self.current, start, end,
+                id(self.storage),
+                self.current,
+                start,
+                end,
                 tuple(counts[g] for g in gates) if counts is not None else (),
                 tuple(id(self.storage[a]) for a, _ in manifest.get("swaps", [])),
             )

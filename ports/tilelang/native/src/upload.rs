@@ -23,9 +23,9 @@ pub fn write_inputs(upload: &RbdSceneUpload, directory: &Path) -> Result<Value, 
     if batches == 0
         || ids.bodies_len > ids.colliders_batch_capacity
         || ids.colliders_len > ids.colliders_batch_capacity
-        || ids.multibodies_len != 0
+        || (ids.multibodies_len != 0) != upload.articulations.is_some()
     {
-        return Err("Invalid ordinary-body upload counts".into());
+        return Err("Invalid rigid-body upload counts".into());
     }
     for length in [
         upload.body_poses.len(),
@@ -122,7 +122,17 @@ pub fn write_inputs(upload: &RbdSceneUpload, directory: &Path) -> Result<Value, 
     input!("GeometryIndices", &upload.indices);
     input!("Joints", &upload.joints);
     input!("JointColors", &upload.joint_color_ends);
-    let metadata = json!({
+    if let Some(a) = &upload.articulations {
+        input!("MbSoftness", std::slice::from_ref(&a.softness));
+        input!("MbInfos", &a.infos);
+        input!("MbStatics", &a.statics);
+        input!("MbWorkspace", &a.workspace);
+        input!("MbDofs", &a.dofs);
+        input!("MbDelay", &a.delay);
+        input!("MbCouplings", &a.couplings);
+        input!("MbBodyToLink", &a.body_to_link);
+    }
+    let mut metadata = json!({
         "schema": 1, "kind": "native_scene_upload", "endianness": "little", "word_bytes": 4,
         "batches": batches, "bodies_per_batch": ids.bodies_len, "colliders_per_batch": ids.colliders_len,
         "capacity_per_batch": ids.colliders_batch_capacity,
@@ -131,6 +141,10 @@ pub fn write_inputs(upload: &RbdSceneUpload, directory: &Path) -> Result<Value, 
         "substeps": upload.params.num_solver_iterations, "pgs": upload.params.num_internal_pgs_iterations,
         "buffer_bytes": buffers.iter().map(|(n, b)| ((*n).to_owned(), json!(b.len()))).collect::<serde_json::Map<_, _>>()
     });
+    if let Some(a) = &upload.articulations {
+        metadata["articulations"] = json!({"impulse_joint_colors":a.impulse_joint_colors,"contact_sensors":a.contact_sensors});
+        metadata["articulated_brute_force"] = json!(a.brute_force);
+    }
     fs::create_dir(directory).map_err(|e| e.to_string())?;
     for (name, bytes) in buffers {
         fs::write(directory.join(format!("{name}.bin")), bytes).map_err(|e| e.to_string())?;

@@ -135,6 +135,21 @@ def persistent_regions(l, c):
         "OldTiles": ((cap + 31) // 32) * l["tile_words"],
         "States": cap * l["state_words"],
     }
+    if c.get("articulations"):
+        lengths = {k: lengths[k] for k in ("Poses", "Velocities")}
+        lengths.update(
+            {
+                k: c["buffer_words"][k]
+                for k in (
+                    "Infos",
+                    "Workspace",
+                    "Dofs",
+                    "Delay",
+                    "Statics",
+                    "OldContactRows",
+                )
+            }
+        )
     if c.get("kind") == "runtime_scene":
         lengths["Gravity"] = c["buffer_words"]["Gravity"]
     if "FrameIndex" in c["buffer_words"]:
@@ -186,12 +201,22 @@ def from_program(l, c, plans, program):
     )
     if c.get("color_checks"):
         expected += ["colors", "coloring_rounds"]
+    if c.get("articulations"):
+        expected += ["mb_contact_rows"]
     if [g["id"] for g in gates] != expected:
         raise ValueError("Missing or changed scene capacity gates")
     return validate_frame(
         {
             "schema": 2 if c.get("native_schedule") else 1,
-            "swaps": CACHE_SWAPS if c.get("native_schedule") else [],
+            "swaps": [
+                ["ContactRows", "OldContactRows"],
+                ["FramePoses", "Poses"],
+                ["FrameWorkspace", "Workspace"],
+            ]
+            if c.get("articulations")
+            else CACHE_SWAPS
+            if c.get("native_schedule")
+            else [],
             "conditions": {
                 p["name"]: p["frame_condition"] for p in plans if "frame_condition" in p
             },

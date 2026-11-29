@@ -72,8 +72,20 @@ impl SceneUpload {
         let sizes = meta["buffer_bytes"]
             .as_object()
             .ok_or("Missing native buffer sizes")?;
-        if sizes.keys().map(String::as_str).collect::<BTreeSet<_>>() != names.into_iter().collect()
-        {
+        let mut inventory: BTreeSet<_> = names.into_iter().collect();
+        if meta.get("articulations").is_some() {
+            inventory.extend([
+                "MbInfos",
+                "MbStatics",
+                "MbWorkspace",
+                "MbDofs",
+                "MbDelay",
+                "MbCouplings",
+                "MbBodyToLink",
+                "MbSoftness",
+            ]);
+        }
+        if sizes.keys().map(String::as_str).collect::<BTreeSet<_>>() != inventory {
             return Err("Native scene buffer inventory differs".into());
         }
         // Generic size_of::<T>() cannot be an as_chunks const argument on stable Rust.
@@ -153,7 +165,7 @@ impl SceneUpload {
         if nb == 0
             || b.bodies_len > b.colliders_batch_capacity
             || b.colliders_len > b.colliders_batch_capacity
-            || b.multibodies_len != 0
+            || (b.multibodies_len != 0) != meta.get("articulations").is_some()
         {
             return Err("Invalid ordinary scene counts".into());
         }

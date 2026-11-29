@@ -496,6 +496,9 @@ impl TileLangSimulation {
         mut options: RuntimeOptions,
     ) -> Result<Self, String> {
         validate_parameters(&upload.params)?;
+        if upload.articulations.is_some() && options.backend != TileLangBackend::Cuda {
+            return Err("Articulated scene execution currently requires TileLang CUDA".into());
+        }
         if options.initial_pair_capacity == 0
             || options.initial_pair_capacity > options.max_pair_capacity
             || options.max_pair_capacity > 0x1fffffff
@@ -659,6 +662,7 @@ impl TileLangSimulation {
                         "pairs" | "deferred_pairs" => {
                             (self.capacity, self.options.max_pair_capacity)
                         }
+                        "mb_contact_rows" => (self.capacity, self.options.max_pair_capacity),
                         "colors" => (self.solver_colors, 63),
                         "coloring_rounds" => (self.coloring_rounds, self.round_limit()),
                         _ => {
@@ -667,8 +671,18 @@ impl TileLangSimulation {
                             ));
                         }
                     };
-                    let grown = (current as u64 * 2).max(required).min(limit as u64) as u32;
-                    if required > limit as u64 || grown <= current {
+                    let needed = if gate == "mb_contact_rows" {
+                        required.div_ceil(3)
+                    } else {
+                        required
+                    };
+                    let grown = (current as u64 * 2).max(needed).min(limit as u64) as u32;
+                    if needed > limit as u64 || grown <= current {
+                        let limit = if gate == "mb_contact_rows" {
+                            limit.saturating_mul(3)
+                        } else {
+                            limit
+                        };
                         return Err(RuntimeError::Capacity {
                             gate,
                             required,
@@ -758,13 +772,29 @@ impl TileLangSimulation {
         checkpoint.frame.validate()?;
         let limits = &checkpoint.frame.capacities;
         let capacity = *limits.get("pairs").ok_or("Missing checkpoint pair limit")?;
-        let colors = *limits
-            .get("colors")
-            .ok_or("Missing checkpoint color limit")?;
-        let rounds = *limits
-            .get("coloring_rounds")
-            .ok_or("Missing checkpoint coloring round limit")?;
-        if limits.len() != 4
+        let articulated = self.uploaded.articulations.is_some();
+        let (colors, rounds) = if articulated {
+            (self.solver_colors, self.coloring_rounds)
+        } else {
+            (
+                *limits
+                    .get("colors")
+                    .ok_or("Missing checkpoint color limit")?,
+                *limits
+                    .get("coloring_rounds")
+                    .ok_or("Missing checkpoint coloring round limit")?,
+            )
+        };
+        if limits.len() != if articulated { 3 } else { 4 }
+            || (articulated
+                && limits.get("mb_contact_rows")
+                    != Some(
+                        &self
+                            .uploaded
+                            .batch_indices
+                            .mb_contact_constraints_capacity
+                            .max(capacity.saturating_mul(3)),
+                    ))
             || limits.get("deferred_pairs") != Some(&capacity)
             || capacity > self.options.max_pair_capacity
             || !(1..=63).contains(&colors)
@@ -815,6 +845,45 @@ impl TileLangSimulation {
     pub fn solver_parameters(&self) -> RbdSimParams {
         self.uploaded.params
     }
+    /// Retarget an existing articulated position motor at a frame boundary.
+    /// Link indices use the native per-environment link storage.
+    pub fn set_multibody_motor_target(
+        &mut self,
+        env: u32,
+        link: usize,
+        axis: usize,
+        target: f32,
+    ) -> Result<(), String> {
+        use nexus_rbd3d::shaders::dynamics::{
+            ls_motor_axes_word, ls_motor_target_word, ls_quad_index, ls_word_position,
+        };
+        let a = self
+            .uploaded
+            .articulations
+            .as_ref()
+            .ok_or("Scene has no articulation")?;
+        let ids = self.uploaded.batch_indices;
+        if env >= ids.num_batches
+            || link >= ids.links_batch_capacity as usize
+            || axis >= 6
+            || !target.is_finite()
+        {
+            return Err("Invalid motor target or link coordinate".into());
+        }
+        let word = |w| {
+            let (q, lane) = ls_word_position(w);
+            (ls_quad_index(link, q, ids.num_batches, env), lane)
+        };
+        let (q, lane) = word(ls_motor_axes_word());
+        if a.statics
+            .get(q)
+            .is_none_or(|quad| quad[lane] & (1 << axis) == 0)
+        {
+            return Err("The requested link axis has no configured motor".into());
+        }
+        let (q, lane) = word(ls_motor_target_word(axis));
+        self.write_persistent("Statics", 4 * q + lane, &[target.to_bits()])
+    }
 
     /// Replace native solver parameters while preserving physical state and step count.
     /// A friction-model change reallocates compact contact tiles and clears old adjacency
@@ -828,8 +897,14 @@ impl TileLangSimulation {
         }
         let mut checkpoint = self.checkpoint()?;
         let model_changed = params.friction_model != self.uploaded.params.friction_model;
+        if model_changed && self.uploaded.articulations.is_some() {
+            return Err("Articulated contacts use Coulomb friction".into());
+        }
         let mut upload = self.uploaded.clone();
         upload.params = params;
+        if let Some(a) = &mut upload.articulations {
+            a.softness = nexus_rbd3d::shaders::dynamics::ConstraintSoftness::from_params(&params);
+        }
         let mut options = self.options.clone();
         options.initial_pair_capacity = self.capacity;
         options.workspace = self
@@ -853,8 +928,10 @@ impl TileLangSimulation {
             .ok_or("Missing new scene identity")?;
         if old_archive.keys().ne(new_archive.keys())
             || old_archive.iter().any(|(name, value)| {
-                !matches!(name.as_str(), "RbdParams.bin" | "scene.json")
-                    && new_archive.get(name) != Some(value)
+                !matches!(
+                    name.as_str(),
+                    "RbdParams.bin" | "MbSoftness.bin" | "scene.json"
+                ) && new_archive.get(name) != Some(value)
             })
         {
             return Err("Reconfiguration changed non-parameter scene inputs".into());
@@ -949,6 +1026,20 @@ impl TileLangSimulation {
         let mut upload = self.uploaded.clone();
         upload.body_poses[..self.body_count].copy_from_slice(&self.body_poses()?);
         upload.velocities[..self.body_count].copy_from_slice(&self.velocities()?);
+        if let Some(a) = &mut upload.articulations {
+            fn copy<T: bytemuck::Pod>(dest: &mut [T], words: Vec<u32>) -> Result<(), String> {
+                let output = bytemuck::cast_slice_mut::<T, u32>(dest);
+                if output.len() != words.len() {
+                    return Err("Articulated readback length changed".into());
+                }
+                output.copy_from_slice(&words);
+                Ok(())
+            }
+            copy(&mut a.workspace, self.read_words("Workspace")?)?;
+            copy(&mut a.dofs, self.read_words("Dofs")?)?;
+            copy(&mut a.delay, self.read_words("Delay")?)?;
+            copy(&mut a.statics, self.read_words("Statics")?)?;
+        }
         let gravity = self.read_words("Gravity")?;
         let values: [f32; 4] = gravity
             .get(..4)
@@ -974,6 +1065,11 @@ impl TileLangSimulation {
         upload: &RbdSceneUpload,
         survivors: &[(usize, usize)],
     ) -> Result<(), String> {
+        if survivors.iter().any(|&(old, new)| {
+            Self::is_articulated_link(&self.uploaded, old) || Self::is_articulated_link(upload, new)
+        }) {
+            return Err("Articulated links require the complete generalized state in the replacement upload".into());
+        }
         let mut upload = upload.clone();
         crate::scene_lifecycle::transfer_bodies(
             &mut upload,
@@ -1031,12 +1127,22 @@ impl TileLangSimulation {
             },
         }
     }
+    fn is_articulated_link(scene: &RbdSceneUpload, body: usize) -> bool {
+        scene
+            .articulations
+            .as_ref()
+            .and_then(|a| a.body_to_link.get(body))
+            .is_some_and(|link| link[0] != u32::MAX)
+    }
     fn body_range<T>(&self, first: usize, count: usize) -> Result<usize, String> {
         if first
             .checked_add(count)
             .is_none_or(|end| end > self.body_count)
         {
             return Err("Body update outside active body range".into());
+        }
+        if (first..first + count).any(|i| Self::is_articulated_link(&self.uploaded, i)) {
+            return Err("Use generalized state to update an articulated link".into());
         }
         first
             .checked_mul(size_of::<T>() / 4)

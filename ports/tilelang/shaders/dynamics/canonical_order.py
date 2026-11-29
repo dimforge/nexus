@@ -33,6 +33,36 @@ def gpu_stabilize_body_constraint_ids(case):
     return stabilize
 
 
+def gpu_stabilize_mb_contact_index(layout, case):
+    """Rank each owner's unique contact slots into a disjoint output segment."""
+    m = layout["mb"]
+    sizes = case["buffer_words"]
+
+    @T.prim_func
+    def stabilize(
+        Infos: T.Tensor((sizes["Infos"],), "uint32"),
+        MbIndex: T.Tensor((sizes["MbIndex"],), "uint32"),
+        StableMbIndex: T.Tensor((sizes["StableMbIndex"],), "uint32"),
+    ):
+        with T.Kernel(case["count"], threads=64) as owner:
+            lane = T.get_thread_binding()
+            mb = owner * layout["mb_words"]
+            start = T.cast(Infos[mb + m["contact_index_start"]], "int32")
+            length = T.cast(Infos[mb + m["contact_index_len"]], "int32")
+            for tile in T.serial((length + 63) // 64):
+                offset = tile * 64 + lane
+                if offset < length:
+                    entry = 4 * (start + offset)
+                    rank = T.alloc_var("int32", init=0)
+                    for q in T.serial(length):
+                        if MbIndex[4 * (start + q)] < MbIndex[entry]:
+                            rank += 1
+                    for k in T.unroll(4):
+                        StableMbIndex[4 * (start + rank) + k] = MbIndex[entry + k]
+
+    return stabilize
+
+
 def gpu_contact_sort_keys(layout):
     c, m, b, p = layout["contact"], layout["manifold"], layout["batch"], layout["plan"]
 
