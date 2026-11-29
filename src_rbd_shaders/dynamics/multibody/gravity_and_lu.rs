@@ -1025,13 +1025,22 @@ macro_rules! gravity_and_lu_packed_entry {
 
 gravity_and_lu_packed_entry!(
     /// We have `max_ndofs ≤ 8` => 8 multibodies per workgroup.
-    gpu_mb_gravity_and_lu_t8, 8u32, 512, 8
+    gpu_mb_gravity_and_lu_t8,
+    8u32,
+    512,
+    8
 );
 gravity_and_lu_packed_entry!(
     /// We have `max_ndofs ≤ 16` => 4 multibodies per workgroup.
-    gpu_mb_gravity_and_lu_t16, 16u32, 1024, 4
+    gpu_mb_gravity_and_lu_t16,
+    16u32,
+    1024,
+    4
 );
 gravity_and_lu_packed_entry!(
     /// We have `max_ndofs ≤ 32` => 2 multibodies per workgroup.
-    gpu_mb_gravity_and_lu_t32, 32u32, 2048, 2
+    gpu_mb_gravity_and_lu_t32,
+    32u32,
+    2048,
+    2
 );
