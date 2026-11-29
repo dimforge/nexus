@@ -242,8 +242,10 @@ mod tests {
     use super::*;
     #[test]
     fn inert_contact_does_not_dereference_stale_body_ids() {
-        let mut im = IndexedManifold::default();
-        im.bodies = glamx::UVec2::splat(u32::MAX);
+        let im = IndexedManifold {
+            bodies: glamx::UVec2::splat(u32::MAX),
+            ..Default::default()
+        };
         let mut links = [ContactLink::default()];
         gpu_init_contact_links(
             UVec3::ZERO,

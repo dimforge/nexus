@@ -98,9 +98,12 @@ fn constraints_recycle_transfer_or_build_fresh_contacts() {
             ..Default::default()
         },
     };
-    for k in 0..MAX_CONSTRAINTS_PER_MANIFOLD {
-        manifold.contact.points_a[k].pt = Vector::splat(0.05 * k as f32);
-        manifold.contact.points_a[k].dist = -0.01;
+    for (k, point) in manifold.contact.points_a[..MAX_CONSTRAINTS_PER_MANIFOLD]
+        .iter_mut()
+        .enumerate()
+    {
+        point.pt = Vector::splat(0.05 * k as f32);
+        point.dist = -0.01;
     }
     let old_poses = [Pose::IDENTITY; 2];
     let vels = [Velocity::default(); 2];
@@ -113,8 +116,8 @@ fn constraints_recycle_transfer_or_build_fresh_contacts() {
         &Slice(&vels, 0),
         &mut old,
     );
-    for k in 0..MAX_CONSTRAINTS_PER_MANIFOLD {
-        old.points[k].normal_impulse = 0.2 * k as f32;
+    for (k, point) in old.points.iter_mut().enumerate() {
+        point.normal_impulse = 0.2 * k as f32;
     }
     let mut old_tiles = [CoulombTile::default()];
     old_tiles[0].write_constraint(0, &old);
