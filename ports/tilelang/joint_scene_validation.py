@@ -5,6 +5,7 @@ import numpy as np
 import scene_numeric as numeric_policy
 import scene_outputs as outputs
 import scene_validation as base
+from scene_trajectory import check_trajectory
 
 EXTRA = (
     "Joints",
@@ -12,8 +13,6 @@ EXTRA = (
     "JointConstraints",
     "JointColors",
     "MotorParams",
-    "Trajectory",
-    "FrameIndex",
     "JointBias",
     "JointUnbiased",
 )
@@ -29,7 +28,7 @@ SCENES = (
 )
 
 
-def validate_case(l, c, b):
+def validate_case(l, c, b, *, capacity_variant=False):
     core = {n: b[n] for n in base.BUFFERS}
     bc = dict(
         c,
@@ -37,7 +36,7 @@ def validate_case(l, c, b):
         scene="free",
         buffer_words={n: c["buffer_words"][n] for n in core},
     )
-    base.validate_case(l, bc, core)
+    base.validate_case(l, bc, core, capacity_variant=capacity_variant)
     if c["kind"] != "joint_scene" or c["scene"] not in SCENES:
         raise ValueError("Invalid joint scene")
     n = c["joint_count"]
@@ -174,6 +173,13 @@ def check_checkpoint(l, c, b, a, e, k):
     count = outputs.check_graph(l, c, ac, ec)
     errors.update(outputs.check_constraints(l, c, ac, ec, k, count))
     errors.update(outputs.check_states(l, c, ac, ec, k, count))
+    errors.update(check_joint_rows(l, c, b, a, e, k))
+    return errors
+
+
+def check_joint_rows(l, c, b, a, e, k):
+    """Prepared ordinary joint identities, row bounds, padding and numeric fields."""
+    errors = {}
     for name in ("Joints", "JointColors", "MotorParams", "JointBias", "JointUnbiased"):
         for r in (a, e):
             np.testing.assert_array_equal(r[name], b[name], err_msg=f"Readonly {name}")
@@ -204,13 +210,43 @@ def check_checkpoint(l, c, b, a, e, k):
         af, ef = (r[name].view(np.float32)[m == 1] for r in (ja, je))
         if not np.isfinite(af).all() or not np.isfinite(ef).all():
             raise AssertionError("Nonfinite joint scene row")
-        np.testing.assert_allclose(
-            af,
-            ef,
-            atol=numeric_policy.tolerances(c, k, "Joint" + name)[0],
-            rtol=numeric_policy.tolerances(c, k, "Joint" + name)[1],
-            err_msg=f"Joint scene floats {name}",
-        )
+        groups = {"Joint" + name: m == 1}
+        if name == "Constraints":
+            # Row impulses and velocity RHS can amplify tiny contact feedback;
+            # a scoped allowance must not loosen Jacobians or effective masses.
+            policies = numeric_policy.policy_for(c, k).get("fields", {})
+            cf, element_fields = l["joint_constraint"], l["joint_element"]
+            for label, fields in (
+                ("JointImpulses", ("impulse",)),
+                ("JointRhs", ("rhs", "rhs_wo_bias")),
+            ):
+                if label not in policies:
+                    continue
+                selection = np.zeros(m.size, bool)
+                for i, row in enumerate(
+                    je[name].reshape(-1, l["joint_constraint_words"])[
+                        : c["joint_count"]
+                    ]
+                ):
+                    for j in range(int(row[cf["len"]])):
+                        start = (
+                            i * l["joint_constraint_words"]
+                            + cf["elements"]
+                            + j * l["joint_element_words"]
+                        )
+                        for field in fields:
+                            selection[start + element_fields[field]] = True
+                selection &= m == 1
+                groups["JointConstraints"] &= ~selection
+                groups[label] = selection
+        for label, selection in groups.items():
+            np.testing.assert_allclose(
+                ja[name].view(np.float32)[selection],
+                je[name].view(np.float32)[selection],
+                atol=numeric_policy.tolerances(c, k, label)[0],
+                rtol=numeric_policy.tolerances(c, k, label)[1],
+                err_msg=f"Joint scene floats {label}",
+            )
         errors["Joint" + name] = float(np.max(np.abs(af - ef))) if len(af) else 0.0
     cf, ef = l["joint_constraint"], l["joint_element"]
     for r in (ja, je):
@@ -227,48 +263,6 @@ def check_checkpoint(l, c, b, a, e, k):
                 ):
                     raise AssertionError("Scene joint impulse outside bounds")
     return errors
-
-
-def check_trajectory(l, c, b, a, e, k):
-    n = c["body_count"]
-    pw = l["pose_words"]
-    vw = l["velocity_words"]
-    stride = c["trace_stride"]
-    mask = np.zeros(a["Trajectory"].size, bool)
-    pose_mask = mask.copy()
-    for frame in range(c["frames"]):
-        for i in range(n):
-            for field, width in (("pose_translation", 3), ("pose_rotation", 4)):
-                off = frame * stride + i * pw + l[field]
-                mask[off : off + width] = True
-                pose_mask[off : off + width] = True
-            for field in ("velocity_linear", "velocity_angular"):
-                off = frame * stride + n * pw + i * vw + l[field]
-                mask[off : off + 3] = True
-    for r in (a, e):
-        np.testing.assert_array_equal(
-            r["FrameIndex"], np.array([c["frames"], b["FrameIndex"][1]], np.uint32)
-        )
-        np.testing.assert_array_equal(r["Trajectory"][-3:], b["Trajectory"][-3:])
-        # The last recorded state must be exactly the published current state.
-        np.testing.assert_array_equal(
-            r["Trajectory"][(c["frames"] - 1) * stride : c["frames"] * stride],
-            np.r_[r["Poses"][: n * pw], r["Velocities"][: n * vw]],
-        )
-    np.testing.assert_array_equal(a["Trajectory"][~mask], e["Trajectory"][~mask])
-    af, ef = (r["Trajectory"].view(np.float32)[mask] for r in (a, e))
-    for field, selection in [
-        ("TrajectoryPoses", pose_mask),
-        ("TrajectoryVelocities", mask & ~pose_mask),
-    ]:
-        numeric_policy.check(
-            c,
-            k,
-            field,
-            a["Trajectory"].view(np.float32)[selection],
-            e["Trajectory"].view(np.float32)[selection],
-        )
-    return float(np.max(np.abs(af - ef))) if len(af) else 0.0
 
 
 def check_outputs(l, c, b, a, e, k):

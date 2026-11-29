@@ -12,11 +12,11 @@ import hashlib
 import importlib.metadata
 import json
 import os
-from pathlib import Path
 import platform
 import shlex
 import subprocess
 import sys
+from pathlib import Path
 
 from cpu_oracle import export_fixtures
 
@@ -189,12 +189,16 @@ def check_outputs(layout, case, before, actual, expected, contract):
 
 def lower(layout, case, target):
     import tilelang
-
     from kernels import make_kernel
 
     requested = {"kind": "cuda", "arch": "sm_80"} if target == "cuda" else target
+    from ordered import validate_launch
+
+    kernel = make_kernel(layout, case, target)
+    blocks = max((case.get("active_bodies", case["count"]) + 63) // 64, 1)
+    validate_launch(kernel, target, blocks, 64)
     artifact = tilelang.lower(
-        make_kernel(layout, case, target),
+        kernel,
         target=requested,
         enable_host_codegen=False,
         enable_device_compile=False,
@@ -223,7 +227,7 @@ def lower(layout, case, target):
         },
         "buffers": order,
         "storage_buffers": list(BUFFERS),
-        "blocks": max((case.get("active_bodies", case["count"]) + 63) // 64, 1),
+        "blocks": blocks,
         "threads": 64,
         "iterations": case["iterations"],
     }
@@ -288,9 +292,14 @@ def compiler_libraries():
     }
 
 
-def build_native(reference=False):
+def build_native(reference=False, *, frame=False):
     """Build pinned Rust execution adapters; the returned process needs no Python."""
+    if reference and frame:
+        raise ValueError("Select either the reference or frame adapter")
     target = ROOT / "target"
+    binary = (
+        "rust-reference" if reference else "native-frame" if frame else "native-replay"
+    )
     command = [
         "cargo",
         "build",
@@ -300,11 +309,9 @@ def build_native(reference=False):
         "--target-dir",
         target,
     ]
-    command += (
-        ["--features", "rust-reference"] if reference else ["--bin", "native-replay"]
-    )
+    command += ["--features", "rust-reference"] if reference else ["--bin", binary]
     run(command, cwd=HERE / "native")
-    return target / "debug" / ("rust-reference" if reference else "native-replay")
+    return target / "debug" / binary
 
 
 def main():
@@ -336,21 +343,13 @@ def main():
     if args.boundary_stress and args.operation != "solve":
         parser.error("Boundary stress applies only to solve")
     if args.operation == "all":
-        registry = json.loads((HERE / "parity.json").read_text())
-        for feature in registry["features"]:
-            command = [
-                sys.executable,
-                str(HERE / feature.get("runner", "replay.py")),
-                "--target",
-                args.target,
-                "--operation",
-                feature["operation"],
-                "--output",
-                str(args.output),
-            ]
-            if args.compile_only:
-                command.append("--compile-only")
-            subprocess.run(command, check=True)
+        from matrix import command, features
+
+        for feature in features():
+            subprocess.run(
+                command(feature, args.target, args.output, args.compile_only),
+                check=True,
+            )
         return
     import numpy as np
     from parity import evidence_inputs

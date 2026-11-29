@@ -227,10 +227,6 @@ class WarmstartHandoffTests(HandoffTests):
     fixture_index = 8
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class HubHandoffTests(HandoffTests):
     operation = "hub_average"
     fixture_index = 8
@@ -338,3 +334,47 @@ class BoundaryHandoffTests(HandoffTests):
         self.save_manifest()
         with self.assertRaisesRegex(ValueError, "missing from handoff"):
             handoff.verify_bundle(self.bundle)
+
+
+class TwistHandoffTests(HandoffTests):
+    operation = "twist_solve"
+    mutable_buffer = "Tiles"
+
+
+class RenderHandoffTests(HandoffTests):
+    operation = "prep_render"
+    mutable_buffer = "Positions"
+
+
+class MeshQueryHandoffTests(HandoffTests):
+    operation = "mesh_projection"
+    mutable_buffer = "Results"
+
+
+class RayQueryHandoffTests(HandoffTests):
+    operation = "ray_point"
+    mutable_buffer = "Results"
+
+
+class ShapeQueryHandoffTests(HandoffTests):
+    operation = "shape_project_world_boundary"
+    mutable_buffer = "Results"
+
+
+class RuntimeRestartHandoffTests(HandoffTests):
+    operation = "runtime_twist_restart"
+    mutable_buffer = "Velocities"
+
+
+class ColorRequirementsHandoffTests(HandoffTests):
+    operation = "color_requirements"
+    mutable_buffer = "Requirements"
+
+
+class GeneralLbvhRestartHandoffTests(ScanHandoffTests):
+    operation = "general_lbvh_restart"
+    mutable_buffer = "Velocities"
+
+
+if __name__ == "__main__":
+    unittest.main()

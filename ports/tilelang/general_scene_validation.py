@@ -1,12 +1,12 @@
 """General scene ABI, collider geometry, and full trajectory checks."""
 
 import numpy as np
-import scene_numeric as numeric_policy
 import scene_outputs as outputs
 import scene_validation as base
 from deferred_validation import mesh_indices, vertices
 from general_scene_physics import check as check_physics
 from general_scene_physics import primitives
+from scene_trajectory import check_trajectory
 from support_validation import validate_shapes
 
 EXTRA = (
@@ -16,8 +16,6 @@ EXTRA = (
     "PfmOrder",
     "PfmKeys",
     "PfmSortedKeys",
-    "Trajectory",
-    "FrameIndex",
 )
 BUFFERS = base.BUFFERS + EXTRA
 SCENES = tuple(
@@ -35,8 +33,8 @@ SCENES = tuple(
 )
 
 
-def validate_case(l, c, b):
-    base.validate_case(l, c, b)
+def validate_case(l, c, b, *, capacity_variant=False):
+    base.validate_case(l, c, b, capacity_variant=capacity_variant)
     n = c["body_count"]
     mats = b["Materials"].reshape(-1, l["material_words"])
     for field in ("friction", "restitution"):
@@ -200,46 +198,6 @@ def validate_case(l, c, b):
                             raise ValueError("General fixture ground geometry changed")
 
 
-def check_trajectory(l, c, b, a, e, k):
-    n = c["body_count"]
-    pw, vw = l["pose_words"], l["velocity_words"]
-    stride = c["trace_stride"]
-    mask = np.zeros(a["Trajectory"].size, bool)
-    pose_mask = mask.copy()
-    for frame in range(c["frames"]):
-        for i in range(n):
-            for field, width in (("pose_translation", 3), ("pose_rotation", 4)):
-                off = frame * stride + i * pw + l[field]
-                mask[off : off + width] = True
-                pose_mask[off : off + width] = True
-            for field in ("velocity_linear", "velocity_angular"):
-                off = frame * stride + n * pw + i * vw + l[field]
-                mask[off : off + 3] = True
-    for r in (a, e):
-        np.testing.assert_array_equal(
-            r["FrameIndex"], np.array([c["frames"], b["FrameIndex"][1]], np.uint32)
-        )
-        np.testing.assert_array_equal(r["Trajectory"][-3:], b["Trajectory"][-3:])
-        np.testing.assert_array_equal(
-            r["Trajectory"][(c["frames"] - 1) * stride : c["frames"] * stride],
-            np.r_[r["Poses"][: n * pw], r["Velocities"][: n * vw]],
-        )
-    np.testing.assert_array_equal(a["Trajectory"][~mask], e["Trajectory"][~mask])
-    aa, ee = (r["Trajectory"].view(np.float32)[mask] for r in (a, e))
-    for field, selection in [
-        ("TrajectoryPoses", pose_mask),
-        ("TrajectoryVelocities", mask & ~pose_mask),
-    ]:
-        numeric_policy.check(
-            c,
-            k,
-            field,
-            a["Trajectory"].view(np.float32)[selection],
-            e["Trajectory"].view(np.float32)[selection],
-        )
-    return float(np.max(np.abs(aa - ee), initial=0))
-
-
 def check_checkpoint(l, c, b, a, e, k):
     from general_scene_outputs import check_collision
 
@@ -248,7 +206,13 @@ def check_checkpoint(l, c, b, a, e, k):
             v.dtype != np.uint32 or v.shape != b[n].shape for n, v in r.items()
         ):
             raise ValueError("Invalid general scene returned storage")
-    bc, ac, ec = ({n: r[n] for n in base.BUFFERS} for r in (b, a, e))
+    from scene_hub_validation import BUFFERS as HUBS
+    from scene_hub_validation import compare_velocities
+
+    buffers = base.BUFFERS + (HUBS if c.get("hub_pool") else ())
+    bc, ac, ec = ({n: r[n] for n in buffers} for r in (b, a, e))
+    if c.get("hub_pool"):
+        compare_velocities(l, c, a, e, k)
     outputs.check_guards(l, c, bc, ac, ec)
     for r in (a, e):
         for name in ("GeometryIndices", "PfmIdentity"):

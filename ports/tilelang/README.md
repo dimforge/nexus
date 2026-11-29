@@ -30,13 +30,17 @@ Run all commands from the repository root with that environment's interpreter:
 python -m venv ports/tilelang/.venv
 # Activate the environment before continuing.
 python -m pip install -r ports/tilelang/requirements.txt
-python ports/tilelang/cpu_oracle.py build --locked --bin bodies --bin colored --bin joints --bin collision
+python ports/tilelang/cpu_oracle.py build --locked --bin bodies --bin colored --bin joints --bin collision --bin twist
 ```
 
 Rust fixtures and scene conversion require pinned Rust 1.98.1 with mutable-reference
 noalias disabled. Use `cpu_oracle.py` for Cargo build/run/test/clippy, preserving
 its build guard and LLVM attribute probe. Initial dependency/toolchain setup is
 separate from the timed validation pass.
+
+Use `TileLangSimulation` from the `native` crate's `runtime` feature for ongoing
+stepping, live controls and checkpoint continuation. [RUNTIME.md](RUNTIME.md)
+documents the API, trusted-input boundary, frame transactions and runtime tests.
 
 ## Focused validation
 
@@ -72,6 +76,12 @@ disabled and preserve finite/unit states, counters, guards and physical bounds.
 Validate ordered/fused scheduling substitutions, warmstart accumulation and
 inventory coverage. Hardware-free Ascend packages additionally require complete
 source-lowering and return-protocol checks; these cannot certify NPU execution.
+
+```sh
+# Only when explicitly requested, for the requested targets:
+python ports/tilelang/matrix.py --full --target c
+python -m unittest discover -s ports/tilelang/tests -v
+```
 
 After the requested checks pass, update the maintenance notes with the actual
 scope and reconcile. Reconciliation validates complete reports and writes the

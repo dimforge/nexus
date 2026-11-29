@@ -8,7 +8,7 @@ import json
 import platform
 from pathlib import Path
 
-from cpu_oracle import export_fixtures
+from cpu_oracle import export_fixtures, verify_probe_file
 from parity import evidence_inputs
 from replay import (
     HERE,
@@ -53,6 +53,7 @@ def run_stage(
     make_program=None,
     diagnostics=None,
     oracle_args=(),
+    exporter=None,
 ):
     """Shared evidence/runtime path; operation modules own their ABI and comparisons."""
     import numpy as np
@@ -63,7 +64,13 @@ def run_stage(
     inputs = evidence_inputs(ROOT)
     report = {"schema": 1, "status": "preparing", "target": args.target}
     write_json(output / "report.json", report)
-    oracle_profile = export_fixtures(oracle, output / "fixtures", extra=oracle_args)
+    oracle_profile = (
+        exporter(output / "fixtures")
+        if exporter is not None
+        else export_fixtures(oracle, output / "fixtures", extra=oracle_args)
+    )
+    # Fail at export, before accepting a report that cannot be handed off.
+    verify_probe_file(output / "cpu-oracle-noalias.ll", oracle_profile)
     layout = json.loads((output / "fixtures/layout.json").read_text())
     fixtures = output / f"fixtures/{args.operation}"
     suite = json.loads((fixtures / "suite.json").read_text())
@@ -129,8 +136,13 @@ def run_stage(
                     if args.target == "cuda"
                     else args.target
                 )
+                from ordered import validate_launch
+
+                kernel = make_kernel(layout, case, args.target)
+                blocks, threads, iterations = launch(case)
+                validate_launch(kernel, args.target, blocks, threads)
                 artifact = tilelang.lower(
-                    make_kernel(layout, case, args.target),
+                    kernel,
                     target=requested,
                     enable_host_codegen=False,
                     enable_device_compile=False,
@@ -145,7 +157,6 @@ def run_stage(
                 source = artifact.kernel_source
                 if args.target == "metal":
                     source = "#pragma clang fp contract(off)\n" + source
-                blocks, threads, iterations = launch(case)
                 bindings = {
                     "schema": 1,
                     "entry": str(function.attrs["global_symbol"]),

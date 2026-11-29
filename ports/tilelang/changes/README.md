@@ -27,3 +27,13 @@ words retain exact checks. Contact-feedback trajectory differences require
 identical-state restart checks and independent physical checks. See
 `../SCENE_NUMERICS.md` and `../BOUNDARY_NUMERICS.md` for the scoped trajectory and
 zero-distance policies. Do not widen these policies to accommodate another case.
+
+## Resident runtime and scene lifecycle
+
+The port also covers simplified twist friction. `native/` owns typed scene
+upload, ongoing stepping, capacity growth, live
+controls, checkpoint continuation and scene reconstruction. Runtime tests cover
+ownership, copying, swaps and transactional failure behavior. Metal execution
+and the persistent C control process have separate implementation paths; one
+backend's results do not qualify another. See `../RUNTIME.md` for the API and
+buffer contracts.
