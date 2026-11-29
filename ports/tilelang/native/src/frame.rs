@@ -29,8 +29,19 @@ pub struct PersistentRegion {
     pub word_len: usize,
 }
 #[derive(Clone, Debug, Deserialize)]
+pub struct FrameCondition {
+    pub gate: String,
+    pub minimum: u64,
+}
+#[derive(Clone, Debug, Deserialize)]
 pub struct FrameManifest {
     pub schema: u32,
+    /// Logical ownership exchanges, applied only after all commit stages succeed.
+    #[serde(default)]
+    pub swaps: Vec<[String; 2]>,
+    /// Omit empty commit stages using counters already read by capacity gates.
+    #[serde(default)]
+    pub conditions: BTreeMap<String, FrameCondition>,
     pub program: ProgramManifest,
     pub gates: Vec<CapacityGate>,
     /// Stable region identities. Larger variants retain each prior region's
@@ -47,7 +58,8 @@ fn deserialize_max_steps<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Optio
 impl FrameManifest {
     pub fn validate(&self) -> Result<Vec<usize>, String> {
         self.program.validate()?;
-        if self.schema != 1
+        if !matches!(self.schema, 1 | 2)
+            || (self.schema == 1 && (!self.swaps.is_empty() || !self.conditions.is_empty()))
             || self.program.iterations != 1
             || self.max_steps == Some(0)
             || (self.max_steps.is_none()
@@ -58,6 +70,17 @@ impl FrameManifest {
                     .any(|n| n == "Trajectory" || n == "FrameIndex"))
         {
             return Err("Invalid resident frame schema, iteration count or step limit".into());
+        }
+        let mut swapped = BTreeSet::new();
+        for [a, b] in &self.swaps {
+            if !swapped.insert(a)
+                || !swapped.insert(b)
+                || !self.program.buffer_bytes.contains_key(a)
+                || !self.program.buffer_bytes.contains_key(b)
+                || self.program.buffer_bytes[a] != self.program.buffer_bytes[b]
+            {
+                return Err("Swapped buffers must be distinct, disjoint and equally sized".into());
+            }
         }
         let mut ends = Vec::new();
         let mut names = BTreeSet::new();
@@ -90,6 +113,15 @@ impl FrameManifest {
                 }
             }
             ends.push(end);
+        }
+        for (name, condition) in &self.conditions {
+            let index = self.program.stages.iter().position(|s| &s.name == name);
+            if condition.minimum == 0
+                || !names.contains(&condition.gate)
+                || index.is_none_or(|i| i < ends.last().copied().unwrap_or(0))
+            {
+                return Err("Condition must use a completed gate before commit".into());
+            }
         }
         let mut spans = BTreeMap::<&str, Vec<(usize, usize)>>::new();
         if self.persistent.is_empty() {
@@ -128,6 +160,7 @@ impl FrameManifest {
 pub struct FrameVariant {
     pub manifest: FrameManifest,
     pub sources: BTreeMap<String, String>,
+    pub libraries: BTreeMap<String, Vec<u8>>,
     pub initial: BTreeMap<String, Vec<u32>>,
 }
 impl FrameVariant {
@@ -167,8 +200,10 @@ pub struct FrameStats {
 
 pub struct FrameSession {
     variants: Vec<FrameVariant>,
+    gate_ends: Vec<Vec<usize>>,
     current: usize,
     program: NativeProgram,
+    initial_program: NativeProgram,
     storage: BTreeMap<String, Buffer>,
     steps: u64,
     poisoned: bool,
@@ -192,7 +227,8 @@ fn upload(backend: &Metal, variant: &FrameVariant) -> Result<BTreeMap<String, Bu
         .collect()
 }
 fn validate_growth(old: &FrameManifest, new: &FrameManifest) -> Result<(), String> {
-    if old.gates.len() != new.gates.len()
+    if old.swaps != new.swaps
+        || old.gates.len() != new.gates.len()
         || old.max_steps != new.max_steps
         || old.persistent.keys().ne(new.persistent.keys())
     {
@@ -228,18 +264,26 @@ impl FrameSession {
         if variants.is_empty() {
             return Err("No frame specialization".into());
         }
-        for v in &variants {
-            v.validate()?;
-        }
+        let gate_ends = variants
+            .iter()
+            .map(FrameVariant::validate)
+            .collect::<Result<Vec<_>, _>>()?;
         for pair in variants.windows(2) {
             validate_growth(&pair[0].manifest, &pair[1].manifest)?;
         }
         let first = &variants[0];
-        let program = NativeProgram::new(backend, first.manifest.program.clone(), &first.sources)?;
+        let program = NativeProgram::with_libraries(
+            backend,
+            first.manifest.program.clone(),
+            &first.sources,
+            &first.libraries,
+        )?;
         let storage = upload(backend, first)?;
         Ok(Self {
             variants,
+            gate_ends,
             current: 0,
+            initial_program: program.clone(),
             program,
             storage,
             steps: 0,
@@ -256,9 +300,10 @@ impl FrameSession {
         if self.poisoned {
             return Err("Poisoned frame".into());
         }
-        variant.validate()?;
+        let ends = variant.validate()?;
         validate_growth(&self.variants.last().unwrap().manifest, &variant.manifest)?;
         self.variants.push(variant);
+        self.gate_ends.push(ends);
         Ok(())
     }
     /// Copy the semantic state required to continue at the same frame boundary.
@@ -319,7 +364,12 @@ impl FrameSession {
             })
             .ok_or("Checkpoint has no compatible capacity specialization")?;
         let v = &self.variants[index];
-        let program = NativeProgram::new(backend, v.manifest.program.clone(), &v.sources)?;
+        let program = NativeProgram::with_libraries(
+            backend,
+            v.manifest.program.clone(),
+            &v.sources,
+            &v.libraries,
+        )?;
         let storage = upload(backend, v)?;
         backend.synchronize().map_err(|e| e.to_string())?;
         for (name, words) in &state.regions {
@@ -345,7 +395,7 @@ impl FrameSession {
             return Err("Poisoned frame or wrong device".into());
         }
         let v = &self.variants[0];
-        let program = NativeProgram::new(backend, v.manifest.program.clone(), &v.sources)?;
+        let program = self.initial_program.clone();
         let storage = upload(backend, v)?;
         backend.synchronize().map_err(|e| e.to_string())?;
         self.program = program;
@@ -364,7 +414,12 @@ impl FrameSession {
         let new = &self.variants[next];
         // Compile and allocate before touching the current state. Allocation or
         // compilation failure cannot publish a half-migrated specialization.
-        let program = NativeProgram::new(backend, new.manifest.program.clone(), &new.sources)?;
+        let program = NativeProgram::with_libraries(
+            backend,
+            new.manifest.program.clone(),
+            &new.sources,
+            &new.libraries,
+        )?;
         let storage = upload(backend, new)?;
         backend.synchronize().map_err(|e| e.to_string())?;
         let command = backend.queue().new_command_buffer();
@@ -412,11 +467,12 @@ impl FrameSession {
         let mut retries = 0;
         loop {
             let m = &self.variants[self.current].manifest;
-            let ends = m.validate().map_err(StepError::Backend)?;
+            // Variants are immutable after new/extend validated the complete ABI.
+            let ends = &self.gate_ends[self.current];
             let mut start = 0;
             let mut overflow = None;
             let mut counts = BTreeMap::new();
-            for (gate, end) in m.gates.iter().zip(&ends) {
+            for (gate, end) in m.gates.iter().zip(ends) {
                 if let Err(error) = unsafe {
                     self.program
                         .dispatch_stages(backend, &self.refs(), start..*end)
@@ -462,11 +518,27 @@ impl FrameSession {
                 continue;
             }
             if let Err(error) = unsafe {
-                self.program
-                    .dispatch_stages(backend, &self.refs(), start..m.program.stages.len())
+                self.program.dispatch_stages_if(
+                    backend,
+                    &self.refs(),
+                    start..m.program.stages.len(),
+                    |i| {
+                        m.conditions
+                            .get(&m.program.stages[i].name)
+                            .is_none_or(|condition| counts[&condition.gate] >= condition.minimum)
+                    },
+                )
             } {
                 self.poisoned = true;
                 return Err(StepError::Backend(error));
+            }
+            for [a, b] in &m.swaps {
+                let left = self.storage.remove(a).expect("validated swap buffer");
+                let right = self
+                    .storage
+                    .insert(b.clone(), left)
+                    .expect("validated swap buffer");
+                self.storage.insert(a.clone(), right);
             }
             self.steps += 1;
             return Ok(FrameStats {
@@ -553,6 +625,7 @@ mod tests {
             iterations: 1,
         };
         let count = ProgramStage {
+            indirect: None,
             name: "count".into(),
             source: "count.metal".into(),
             bindings: local(vec!["Input".into(), "Count".into()], "count"),
@@ -562,6 +635,7 @@ mod tests {
             ]),
         };
         let commit = ProgramStage {
+            indirect: None,
             name: "commit".into(),
             source: "commit.metal".into(),
             bindings: local(vec!["State".into()], "commit"),
@@ -570,13 +644,107 @@ mod tests {
         let mut state = vec![0xdeadbeef; offset + 4];
         state[offset..offset + 2].copy_from_slice(&[42, 17]);
         FrameVariant{
-            manifest:FrameManifest{schema:1,program:ProgramManifest{schema:2,storage_buffers:sizes.keys().cloned().collect(),buffer_bytes:sizes,iterations:1,stages:vec![count,commit]},
+            libraries:BTreeMap::new(),
+            manifest:FrameManifest{schema:1,swaps:vec![],conditions:BTreeMap::new(),program:ProgramManifest{schema:2,storage_buffers:sizes.keys().cloned().collect(),buffer_bytes:sizes,iterations:1,stages:vec![count,commit]},
                 gates:vec![CapacityGate{id:"pairs".into(),after_stage:"count".into(),counters:vec![Counter{buffer:"Count".into(),word:0}],capacity}],
                 persistent:BTreeMap::from([("pose_and_velocity".into(),PersistentRegion{buffer:"State".into(),word_start:offset,word_len:2})]),max_steps:Some(2)},
             sources:BTreeMap::from([
                 ("count.metal".into(),"#include <metal_stdlib>\nusing namespace metal;\nkernel void count(device uint* input [[buffer(0)]], device uint* count [[buffer(1)]]) {count[0]=input[0];}".into()),
                 ("commit.metal".into(),format!("#include <metal_stdlib>\nusing namespace metal;\nkernel void commit(device uint* state [[buffer(0)]]) {{state[{offset}]+=1;}}"))]),
             initial:BTreeMap::from([("State".into(),state),("Input".into(),vec![5]),("Count".into(),vec![0])]),
+        }
+    }
+    fn swap_variant(capacity: u32, offset: usize) -> FrameVariant {
+        let mut v = variant(capacity, offset);
+        v.manifest.schema = 2;
+        v.manifest.max_steps = None;
+        v.manifest.swaps = vec![["Scratch".into(), "State".into()]];
+        let bytes = v.manifest.program.buffer_bytes["State"];
+        v.manifest.program.storage_buffers.push("Scratch".into());
+        v.manifest
+            .program
+            .buffer_bytes
+            .insert("Scratch".into(), bytes);
+        v.initial
+            .insert("Scratch".into(), vec![0xdeadbeef; bytes as usize / 4]);
+        let stage = &mut v.manifest.program.stages[1];
+        stage.bindings.buffers.push("Scratch".into());
+        stage.bindings.storage_buffers.push("Scratch".into());
+        stage.bindings.buffer_bytes.insert("Scratch".into(), bytes);
+        stage.buffer_map.insert("Scratch".into(), "Scratch".into());
+        v.sources.insert("commit.metal".into(), format!("#include <metal_stdlib>\nusing namespace metal;\nkernel void commit(device uint* state [[buffer(0)]], device uint* scratch [[buffer(1)]]) {{scratch[{offset}]=state[{offset}]+1; scratch[{}]=state[{}];}}", offset+1, offset+1));
+        v
+    }
+    #[test]
+    fn swaps_preserve_odd_even_checkpoint_growth_and_failed_steps() {
+        let backend = Metal::new().unwrap();
+        let mut s = unsafe { FrameSession::new(&backend, vec![swap_variant(8, 0)]) }.unwrap();
+        s.step(&backend).unwrap();
+        assert_eq!(&s.read(&backend, "State").unwrap()[..2], &[43, 17]);
+        let checkpoint = s.checkpoint(&backend).unwrap();
+        // Fail after an odd number of swaps. Neither logical owner nor state changes.
+        unsafe {
+            *s.storage["Input"].contents().cast::<u32>() = 9;
+        }
+        assert!(matches!(s.step(&backend), Err(StepError::Capacity { .. })));
+        assert_eq!(&s.read(&backend, "State").unwrap()[..2], &[43, 17]);
+        unsafe { s.extend(swap_variant(16, 3)) }.unwrap();
+        assert_eq!(s.step(&backend).unwrap().retries, 1);
+        assert_eq!(&s.read(&backend, "State").unwrap()[3..5], &[44, 17]);
+        unsafe { s.restore(&backend, &checkpoint) }.unwrap();
+        s.step(&backend).unwrap();
+        assert_eq!(&s.read(&backend, "State").unwrap()[..2], &[44, 17]);
+        s.reset(&backend).unwrap();
+        assert_eq!(&s.read(&backend, "State").unwrap()[..2], &[42, 17]);
+        s.step(&backend).unwrap();
+        assert_eq!(&s.read(&backend, "State").unwrap()[..2], &[43, 17]);
+        for pair in [["State", "State"], ["State", "Input"], ["State", "missing"]] {
+            let mut v = swap_variant(8, 0);
+            v.manifest.swaps = vec![pair.map(String::from)];
+            assert!(v.manifest.validate().is_err());
+        }
+        let mut v = swap_variant(8, 0);
+        v.manifest.swaps.push(v.manifest.swaps[0].clone());
+        assert!(v.manifest.validate().is_err());
+        v.manifest.schema = 1;
+        assert!(v.manifest.validate().is_err());
+    }
+    #[test]
+    fn completed_gate_can_skip_and_reenable_a_commit_stage() {
+        let backend = Metal::new().unwrap();
+        let mut v = variant(8, 0);
+        v.manifest.schema = 2;
+        v.manifest.conditions.insert(
+            "commit".into(),
+            FrameCondition {
+                gate: "pairs".into(),
+                minimum: 6,
+            },
+        );
+        let mut s = unsafe { FrameSession::new(&backend, vec![v]) }.unwrap();
+        s.step(&backend).unwrap();
+        assert_eq!(s.read(&backend, "State").unwrap()[0], 42);
+        unsafe {
+            *s.storage["Input"].contents().cast::<u32>() = 6;
+        }
+        s.step(&backend).unwrap();
+        assert_eq!(s.read(&backend, "State").unwrap()[0], 43);
+        for (stage, gate, minimum) in [
+            ("count", "pairs", 1),
+            ("commit", "missing", 1),
+            ("commit", "pairs", 0),
+            ("missing", "pairs", 1),
+        ] {
+            let mut v = variant(8, 0);
+            v.manifest.schema = 2;
+            v.manifest.conditions.insert(
+                stage.into(),
+                FrameCondition {
+                    gate: gate.into(),
+                    minimum,
+                },
+            );
+            assert!(v.manifest.validate().is_err());
         }
     }
     #[test]
@@ -654,6 +822,11 @@ mod tests {
             &fresh.read(&backend, "State").unwrap()[7..9],
             &expected[3..5]
         );
+        // Reset must retain the initial loaded pipelines, even after growth.
+        // A broken source would make an accidental recompilation fail here.
+        for source in session.variants[0].sources.values_mut() {
+            *source = "intentionally invalid MSL".into();
+        }
         session.reset(&backend).unwrap();
         assert_eq!(
             serde_json::to_value(session.checkpoint(&backend).unwrap()).unwrap(),

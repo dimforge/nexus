@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from frame_manifest import validate_frame, validate_growth
 from ordered import CompilationSession
-from replay import execute_c
+from replay import execute_c, load_c_library
 
 
 class CapacityError(RuntimeError):
@@ -25,6 +25,8 @@ class CpuFrameSession:
         self.directory.mkdir(parents=True, exist_ok=True)
         self.variants = variants
         self.compiler = CompilationSession()
+        self.loaded_programs = {}
+        self.loaded_libraries = {}
         self.current = 0
         self.steps = 0
         self.poisoned = False
@@ -125,21 +127,49 @@ class CpuFrameSession:
         self.compiled, self.storage, self.current, self.steps = compiled, storage, 0, 0
 
     def _compile(self, index):
+        if index in self.loaded_programs:
+            return self.loaded_programs[index]
         v = self.variants[index]
-        return [
-            self.compiler.compile_c(
-                v["sources"][s["source"]], s["bindings"], self.directory
-            )
-            for s in v["manifest"]["program"]["stages"]
-        ]
+        result = []
+        for stage in v["manifest"]["program"]["stages"]:
+            source, bindings = stage["source"], stage["bindings"]
+            library = v.get("libraries", {}).get(source)
+            if library is None:
+                compiled = self.compiler.compile_c(
+                    v["sources"][source], bindings, self.directory
+                )
+            else:
+                # The same kernel appears in many solver passes. Loading copied
+                # library files separately repeats loader/signature work. Exact
+                # bytes and ABI equality let all those passes share one handle.
+                key = (
+                    Path(library).read_bytes(),
+                    bindings["entry"],
+                    tuple(bindings["buffers"]),
+                )
+                if key not in self.loaded_libraries:
+                    self.loaded_libraries[key] = load_c_library(
+                        library, bindings, {"runtime": "cached native TileLang C++"}
+                    )
+                compiled = self.loaded_libraries[key]
+            result.append(compiled)
 
-    def _range(self, start, end):
+        self.loaded_programs[index] = result
+        return result
+
+    def _range(self, start, end, counts=None):
         v = self.variants[self.current]
         stages = v["manifest"]["program"]["stages"]
         if not 0 <= start <= end <= len(stages):
             raise ValueError("Invalid stage range")
         for i in range(start, end):
             s = stages[i]
+            condition = v["manifest"].get("conditions", {}).get(s["name"])
+            if (
+                condition is not None
+                and counts[condition["gate"]] < condition["minimum"]
+            ):
+                continue
             local = {n: self.storage[p] for n, p in s["buffer_map"].items()}
             self.environment.update(
                 execute_c(
@@ -212,10 +242,12 @@ class CpuFrameSession:
                 retries += 1
                 continue
             try:
-                self._range(start, len(names))
+                self._range(start, len(names), counts)
             except Exception:
                 self.poisoned = True
                 raise
+            for a, b in m.get("swaps", []):
+                self.storage[a], self.storage[b] = self.storage[b], self.storage[a]
             self.steps += 1
             return {
                 "step": self.steps,

@@ -37,3 +37,20 @@ ownership, copying, swaps and transactional failure behavior. Metal execution
 and the persistent C control process have separate implementation paths; one
 backend's results do not qualify another. See `../RUNTIME.md` for the API and
 buffer contracts.
+
+## Viewer and Metal scheduling
+
+The viewer selects the TileLang runtime and retains specialization/program
+caches across appropriate scene changes. Metal batching, fusion and indirect
+execution preserve ordered solver dependencies and native live-count policies.
+Launch-policy regressions complement numerical comparisons. Keep synchronized
+frame timings separate from instrumented dispatch timings; remaining scheduling
+differences are recorded below.
+
+The integrated Rust CPU/TileLang contact-reference discrepancy remains a
+blocking gap in `../contracts/runtime_scene.json`. It is not accepted numerical
+variance, and scheduling improvements do not resolve it.
+
+## Remaining performance work
+
+- `remaining-launch-policy`: Small hub/round-completion stages still use capacity grids, and all-color fusion uses the specialization capacity heuristic. These are bounded remaining launch-policy differences, not a claim of performance equivalence.

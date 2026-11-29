@@ -13,8 +13,9 @@
    slots only when both inverse mass and inverse inertia are zero; any read/write
    alias remains invalid. Cached gather writes one ordinary body per invocation;
    hub warmstart writes one split slot per invocation. Preparation only reads body
-   inputs, so shared indices are allowed there. Native fused/tail dispatches are represented by ordered color launches; see
-   RUNTIME.md and the native schedule-variants differential regression.
+   inputs, so shared indices are allowed there. Metal small scenes use fused solve/warmstart with per-batch device-memory
+   barriers; other targets, large scenes, cached fused and tail variants use
+   ordered color launches. See RUNTIME.md and schedule-variants tests.
    Ascend barriers and runtime synchronization still require device qualification.
 4. Add a regression for every bug fix. A bug discovered in Rust should be fixed
    there with the same regression, or recorded as an explicit unresolved
@@ -23,21 +24,33 @@
    behavior, numerical-policy and validation-scope changes. Update existing
    sections instead of adding a record per edit. Before full reconciliation,
    describe the changed inputs and actual validation in the same document.
-6. Run the stdlib parity tests, Rust fmt/clippy, and `replay.py --target c`.
-   The runner rebuilds the current Rust oracle; do not substitute cached golden
-   output. Run `test_replay.py` against the generated fixtures. Run Metal when
-   available. Use `--compile-only` for source-lowering checks of other targets;
-   those results are not execution or vendor-toolkit compilation evidence.
-7. Reconcile using the updated maintenance notes and current execution reports. Merely
-   editing hashes, loosening tolerances, or deleting a failing case is not a fix.
-   `contract.json` is hashed; adding/removing cases and changing tolerances must
-   have an explicit explanation. Keep every zero-distance stress case required in
-   `solve_boundary`; follow `BOUNDARY_NUMERICS.md` for its scoped branch policy.
-8. Finish with `parity.py check`. Missing hardware results remain unvalidated;
-   old results remain stale after relevant changes. The default check accepts
-   the documented experimental pilot. `--release` also rejects blocking gaps.
-   Report actual scope and limitations, including current full-matrix status and
-   unavailable Ascend execution.
+6. Routine validation is `python ports/tilelang/smoke.py` (C by default), with
+   a shared 290-second execution budget. Use `--target metal` when the change is
+   Metal-specific; choose one backend per routine pass. It executes 11 explicit
+   representative cases against freshly exported Rust outputs and focused
+   cache/runtime/tooling regressions. The budget includes rebuilds, export and
+   compilation; prepare the toolchain/dependencies once as described in README.
+   Add focused regressions for changed behavior. Run Rust fmt/clippy for Rust edits.
+7. The user explicitly requires the full matrix to run ONLY on their request.
+   Do not run `matrix.py --full`, the exhaustive Python suite, expensive ignored
+   runtime tests, or full reconciliation automatically after edits, for completion,
+   or because a stale baseline is reported. Do not invoke every runner separately
+   to bypass this restriction. CI full qualification is manual-only as well.
+8. Report the smoke scope and actual elapsed time. A passing smoke is partial
+   validation, never complete parity. Keep `parity.py report` honest: old evidence
+   stays stale, and the baseline remains unchanged until a requested full run.
+   A timeout is a failed/incomplete smoke, never success or permission to increase
+   the budget, omit cases, or start the full matrix. Diagnose with focused tests.
+
+When the user explicitly requests full qualification, use `matrix.py --full` for
+requested targets, the exhaustive regressions, then reconcile with the updated
+maintenance notes and finish with `parity.py check`. Reconciliation still requires
+complete current execution reports. Merely editing hashes, loosening tolerances,
+or deleting a failing case is not a fix. `contract.json` is hashed; case/tolerance changes need
+an explicit explanation. Keep every zero-distance stress case in `solve_boundary`
+and follow BOUNDARY_NUMERICS.md. Missing hardware remains unvalidated;
+`--release` rejects blocking gaps. Source lowering is not vendor compilation or
+execution evidence. The quick suite never relaxes these qualification gates.
 
 `reference/Cargo.lock` and compiler requirements are tracked deliberately. A
 compiler/runtime upgrade is a change requiring revalidation. Reports identify the
@@ -93,3 +106,15 @@ of its unforced output, independently recomputed outward distance intervals, and
 one complete branch outcome per manifold. Do not widen intervals or mix output
 components to accept a mismatch. The policy does not cover multiple ambiguous
 points, changing poses or more than three passes; extend its proof and tests first.
+
+Performance preservation is part of port review. Compare each shader with both
+its Rust shader and the production Rust host call site; the CPU fixture driver
+is not the launch-policy reference. Record workgroups, lanes, live-count versus
+capacity bounds, early exits, barriers, sorting passes and buffer copies/swaps.
+Output parity cannot detect unnecessary iterations or lost parallelism. For a
+scheduling change, add a focused launch/control-flow regression and execute a
+small representative Rust-reference case. For performance claims, use bounded
+before/after measurements with identical input buffers and simulation settings;
+keep end-to-end timing separate from instrumented individual dispatch timing.
+Do not add the full matrix to this workflow. Known open scheduling differences
+are recorded in `changes/README.md`.

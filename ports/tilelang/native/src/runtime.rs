@@ -18,9 +18,10 @@ use std::{
     io::{BufRead, BufReader, Write},
     path::{Component, Path, PathBuf},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
+    time::Instant,
 };
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TileLangBackend {
     C,
     #[cfg(feature = "metal")]
@@ -37,12 +38,14 @@ impl TileLangBackend {
 }
 
 /// Paths and allocation policy chosen by the caller. The workspace must not exist.
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuntimeOptions {
     pub backend: TileLangBackend,
     pub python: PathBuf,
     pub port_directory: PathBuf,
     pub workspace: PathBuf,
+    /// Opt-in immutable compiler cache. None keeps the ordinary uncached evidence path.
+    pub kernel_cache: Option<PathBuf>,
     pub initial_pair_capacity: u32,
     /// An application resource limit, not a device or solver limit.
     pub max_pair_capacity: u32,
@@ -50,6 +53,18 @@ pub struct RuntimeOptions {
     pub trace_steps: Option<u32>,
     /// Merge per-subshape manifolds before solving. Native Nexus defaults to false.
     pub contact_reduction: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct CacheStats {
+    pub program_hits: usize,
+    pub program_misses: usize,
+    pub lowering_hits: usize,
+    pub lowering_misses: usize,
+    pub binary_hits: usize,
+    pub binary_misses: usize,
+    pub invalid_entries: usize,
 }
 
 #[derive(Debug, Deserialize, PartialEq, Eq)]
@@ -180,13 +195,13 @@ enum Session {
     #[cfg(feature = "metal")]
     Metal {
         backend: khal::backend::Metal,
-        frame: crate::frame::FrameSession,
+        frame: Box<crate::frame::FrameSession>,
     },
 }
 
 /// A source/archive-bound continuation, including contact caches and step count.
 /// Serialize to retain it between processes. Restoring serialized words requires trusted provenance.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeCheckpoint {
     signature: Value,
@@ -199,6 +214,7 @@ impl RuntimeCheckpoint {
 }
 
 pub struct TileLangSimulation {
+    preparation_timings: BTreeMap<String, f64>,
     options: RuntimeOptions,
     archive: PathBuf,
     uploaded: RbdSceneUpload,
@@ -292,6 +308,14 @@ fn verify_artifacts(directory: &Path) -> Result<Value, String> {
     if required.iter().any(|name| !files.contains_key(name)) {
         return Err("Specialization omits required artifacts".into());
     }
+    if let Some(libraries) = metadata.get("libraries") {
+        for (source, file) in libraries.as_object().ok_or("Invalid library inventory")? {
+            let file = file.as_str().ok_or("Invalid library filename")?;
+            if !required.contains(source) || !files.contains_key(file) {
+                return Err("Invalid compiled library inventory".into());
+            }
+        }
+    }
     Ok(metadata)
 }
 fn compile(
@@ -317,6 +341,9 @@ fn compile(
         .arg(solver_colors.to_string())
         .arg("--coloring-rounds")
         .arg(coloring_rounds.to_string());
+    if let Some(cache) = &options.kernel_cache {
+        command.arg("--cache-directory").arg(cache);
+    }
     if options.contact_reduction {
         command.arg("--contact-reduction");
     }
@@ -347,6 +374,17 @@ fn compile(
 }
 #[cfg(feature = "metal")]
 fn load_metal(directory: &Path) -> Result<crate::frame::FrameVariant, String> {
+    let metadata = verify_artifacts(directory)?;
+    let mut libraries = BTreeMap::new();
+    if let Some(entries) = metadata["libraries"].as_object() {
+        for (name, file) in entries {
+            libraries.insert(
+                name.clone(),
+                fs::read(directory.join(file.as_str().ok_or("Invalid library filename")?))
+                    .map_err(|e| e.to_string())?,
+            );
+        }
+    }
     let manifest: crate::frame::FrameManifest =
         serde_json::from_value(read_json(&directory.join("frame.json"))?)
             .map_err(|e| e.to_string())?;
@@ -383,6 +421,7 @@ fn load_metal(directory: &Path) -> Result<crate::frame::FrameVariant, String> {
         })
         .collect::<Result<_, String>>()?;
     Ok(crate::frame::FrameVariant {
+        libraries,
         manifest,
         sources,
         initial,
@@ -426,6 +465,7 @@ impl TileLangSimulation {
             .saturating_sub(2)
             .clamp(1, 63);
         let coloring_rounds = solver_colors.saturating_sub(1).max(2);
+        let preparation_started = Instant::now();
         let signature = compile(
             &options,
             &archive,
@@ -434,6 +474,13 @@ impl TileLangSimulation {
             solver_colors,
             coloring_rounds,
         )?;
+        let compiler_seconds = preparation_started.elapsed().as_secs_f64();
+        let native_started = Instant::now();
+        let mut preparation_timings: BTreeMap<String, f64> = serde_json::from_value(
+            read_json(&directory.join("specialization.json"))?["timings_seconds"].clone(),
+        )
+        .unwrap_or_default();
+        preparation_timings.insert("compiler_process".into(), compiler_seconds);
         let layout = read_json(&directory.join("layout.json"))?;
         let case = read_json(&directory.join("case.json"))?;
         if layout["pose_words"] != size_of::<Pose>() / 4
@@ -451,11 +498,19 @@ impl TileLangSimulation {
                 let frame = unsafe {
                     crate::frame::FrameSession::new(&backend, vec![load_metal(&directory)?])
                 }?;
-                Session::Metal { backend, frame }
+                Session::Metal {
+                    backend,
+                    frame: Box::new(frame),
+                }
             }
         };
+        preparation_timings.insert(
+            "native_runtime".into(),
+            native_started.elapsed().as_secs_f64(),
+        );
         let workspace_root = options.workspace.clone();
         Ok(Self {
+            preparation_timings,
             uploaded: upload.clone(),
             workspace_root,
             next_configuration: 0,
@@ -470,6 +525,19 @@ impl TileLangSimulation {
             published_variant: 0,
             session,
         })
+    }
+    /// Measured preparation phases in seconds; state upload is always fresh.
+    pub fn preparation_timings(&self) -> &BTreeMap<String, f64> {
+        &self.preparation_timings
+    }
+
+    /// Cache activity for the initial specialization in the current configuration.
+    pub fn preparation_cache(&self) -> Result<Option<CacheStats>, String> {
+        serde_json::from_value(
+            read_json(&self.options.workspace.join("variant-0/specialization.json"))?["cache"]
+                .clone(),
+        )
+        .map_err(|e| e.to_string())
     }
     /// Advance once, compiling and retrying larger capacity only before commit.
     pub fn step(&mut self) -> Result<FrameProgress, RuntimeError> {
@@ -954,17 +1022,51 @@ impl TileLangSimulation {
             .checked_mul(size_of::<T>())
             .ok_or("Readback size overflow")?;
         let data = bytes.get(..length).ok_or("Truncated native readback")?;
-        // Generic size_of::<T>() is not a stable as_chunks const argument.
-        #[allow(clippy::chunks_exact_to_as_chunks)]
-        Ok(data
-            .chunks_exact(size_of::<T>())
-            .map(bytemuck::pod_read_unaligned)
-            .collect())
+        decode_readback(data)
     }
+
     pub fn body_poses(&mut self) -> Result<Vec<Pose>, String> {
         self.read_typed("Poses")
     }
     pub fn velocities(&mut self) -> Result<Vec<Velocity>, String> {
         self.read_typed("Velocities")
+    }
+}
+
+/// Preserve every bit while using a bulk copy for naturally aligned shared storage.
+fn decode_readback<T: bytemuck::Pod>(data: &[u8]) -> Result<Vec<T>, String> {
+    if size_of::<T>() == 0 || !data.len().is_multiple_of(size_of::<T>()) {
+        return Err("Misaligned native readback length".into());
+    }
+    if let Ok(rows) = bytemuck::try_cast_slice::<u8, T>(data) {
+        return Ok(rows.to_vec());
+    }
+    #[allow(clippy::chunks_exact_to_as_chunks)]
+    Ok(data
+        .chunks_exact(size_of::<T>())
+        .map(bytemuck::pod_read_unaligned)
+        .collect())
+}
+
+#[cfg(test)]
+mod readback_tests {
+    use super::decode_readback;
+
+    #[test]
+    fn aligned_and_unaligned_body_records_are_bitwise_identical() {
+        let records = vec![[u128::MAX, 0], [0xdeadbeef, 0x7fc000003f800000]];
+        let data = bytemuck::cast_slice(&records);
+        assert!(bytemuck::try_cast_slice::<u8, [u128; 2]>(data).is_ok());
+        assert_eq!(decode_readback::<[u128; 2]>(data).unwrap(), records);
+        let mut unaligned = vec![0x5au8; data.len() + 32];
+        let offset = (16 - unaligned.as_ptr() as usize % 16) % 16 + 1;
+        unaligned[offset..offset + data.len()].copy_from_slice(data);
+        let bytes = &unaligned[offset..offset + data.len()];
+        assert!(bytemuck::try_cast_slice::<u8, [u128; 2]>(bytes).is_err());
+        assert_eq!(decode_readback::<[u128; 2]>(bytes).unwrap(), records);
+        assert!(unaligned[..offset].iter().all(|v| *v == 0x5a));
+        assert!(unaligned[offset + data.len()..].iter().all(|v| *v == 0x5a));
+        assert!(decode_readback::<[u128; 2]>(&bytes[..bytes.len() - 1]).is_err());
+        assert!(decode_readback::<[u128; 2]>(&[]).unwrap().is_empty());
     }
 }

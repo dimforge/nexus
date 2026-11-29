@@ -42,16 +42,22 @@ Use `TileLangSimulation` from the `native` crate's `runtime` feature for ongoing
 stepping, live controls and checkpoint continuation. [RUNTIME.md](RUNTIME.md)
 documents the API, trusted-input boundary, frame transactions and runtime tests.
 
-## Focused validation
-
-Run the parity-tool regressions and selected registered replay cases for the
-changed feature. Use fresh Rust outputs and the target's pinned compiler. These
-checks do not qualify the entire registry or another backend.
+## Routine validation
 
 ```sh
-python -m unittest discover -s ports/tilelang/tests -p test_parity.py -v
-python ports/tilelang/parity.py report --json
+python ports/tilelang/smoke.py
 ```
+
+The C smoke compares 11 selected cases against fresh Rust output: free-body steps,
+colored contacts, ordinary joints, analytic collision and twist friction. It also
+runs focused host/cache/runtime regressions. Use one backend per pass; choose
+`--target metal` for Metal changes or a configured device backend for device work.
+
+One 290-second deadline covers incremental builds, exports, lowering, compilation
+and tests. Timeout fails and cleans up owned subprocesses. `--budget-seconds` can
+only shorten the limit; `--list` shows the fixed selection. Receipts and logs go
+to a fresh ignored result directory. Add focused regressions for changed behavior.
+A smoke pass is partial validation and never updates the full baseline.
 
 ## Numerical policy
 
@@ -97,3 +103,8 @@ gaps. CPU execution, source lowering and vendor compilation cannot stand in for
 device execution. Reports identify their exact source, fixtures and toolchain.
 CI's full qualification workflow follows the same checks and retains its local
 baseline/reports as downloadable artifacts.
+
+## Viewer
+
+See [TILELANG_VIEWER.md](TILELANG_VIEWER.md) for running the testbed, visual
+comparison, timing and kernel-cache controls.

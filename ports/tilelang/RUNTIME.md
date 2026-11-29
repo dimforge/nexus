@@ -25,6 +25,7 @@ let options = RuntimeOptions {
     python: compiler_python,
     port_directory: tilelang_port_directory,
     workspace: new_artifact_directory,
+    kernel_cache: None, // Some(cache_directory) opts into immutable compiler reuse.
     initial_pair_capacity: 64,
     max_pair_capacity: 1_048_576,
     trace_steps: None,
@@ -75,6 +76,12 @@ migrations since the previous successful frame, including an earlier failed
 attempt. A dispatch failure poisons the session because a partially executed
 solver cannot safely be retried. A rejected frame never advances its counter.
 
+Schema-2 frames can swap disjoint, equally sized logical buffer owners at commit.
+Checkpointing, growth, reset and readback resolve the resulting logical names.
+Only successful frames swap caches; contact-state generations copy live rows.
+Conditions based on completed capacity gates may omit inactive color stages,
+but cannot introduce a new readback or use feedback from a future gate.
+
 An unbounded frame explicitly sets `max_steps` to null and has no trajectory
 buffers. Finite traces retain their limit; a missing limit is invalid. The u64
 frame counter is checked for overflow before mutation.
@@ -120,7 +127,17 @@ ties. Bounded collider keys reserve the all-ones inactive sentinel. Cooperative
 scan/radix/refit kernels retain their required workgroup shapes. Backend-specific
 barriers and indirect/virtual grids need execution evidence on that backend.
 
-Compiled kernels and scene state have separate lifetimes.
+`kernel_cache: Some(path)` enables checked, atomically published compiler
+artifacts. Cache identities cover source/IR, layout, target, toolchain, ABI and
+flags. Corruption rebuilds the entry. Scene buffers and expected answers are
+always fresh. Prepared programs contain no mutable simulation state, and loaded
+pipeline objects are not shared across devices. Ordinary parity runs keep
+compilation in their validation path.
+
+`preparation_cache()` and `preparation_timings()` expose specialization diagnostics.
+Separate preparation, synchronized whole-frame timing, explicit readback and
+instrumented dispatch timing when comparing backends. Remaining scheduling and
+compiler-resource concerns are recorded in [changes/README.md](changes/README.md).
 
 ## Runtime qualification
 

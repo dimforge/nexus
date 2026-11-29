@@ -75,6 +75,76 @@ class FrameCpuTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
 
+    def test_swaps_checkpoint_growth_failure_and_reset(self):
+        def swapped(cap, offset):
+            v = variant(cap, offset)
+            m, p = v["manifest"], v["manifest"]["program"]
+            m.update(schema=2, swaps=[["Scratch", "State"]])
+            p["storage_buffers"].append("Scratch")
+            p["buffer_bytes"]["Scratch"] = p["buffer_bytes"]["State"]
+            stage = p["stages"][1]
+            stage["bindings"]["buffers"].append("Scratch")
+            stage["bindings"]["storage_buffers"] = list(stage["bindings"]["buffers"])
+            stage["bindings"]["buffer_bytes"]["Scratch"] = p["buffer_bytes"]["State"]
+            stage["buffer_map"]["Scratch"] = "Scratch"
+            v["initial"]["Scratch"] = np.full_like(v["initial"]["State"], 0xDEADBEEF)
+            v["sources"]["commit.c"] = f"""#include <cstdint>
+extern "C" int32_t commit(uint32_t* s,uint32_t* d) {{d[{offset}]=s[{offset}]+1; d[{offset + 1}]=s[{offset + 1}]; return 0;}}"""
+            return v
+
+        s = CpuFrameSession([swapped(8, 0)], self.temp.name)
+        s.step()
+        checkpoint = s.checkpoint()
+        self.assertEqual(checkpoint["regions"]["state"], [43, 17])
+        s.storage["Input"][0] = 9
+        with self.assertRaises(CapacityError):
+            s.step()
+        self.assertEqual(s.checkpoint(), checkpoint)
+        s.extend(swapped(16, 3))
+        self.assertEqual(s.step()["retries"], 1)
+        self.assertEqual(s.checkpoint()["regions"]["state"], [44, 17])
+        s.restore(checkpoint)
+        s.step()
+        self.assertEqual(s.checkpoint()["regions"]["state"], [44, 17])
+        s.reset()
+        self.assertEqual(s.checkpoint()["regions"]["state"], [42, 17])
+        for swaps in (
+            [["State", "State"]],
+            [["State", "Input"]],
+            [["State", "missing"]],
+            [["State", "Scratch"], ["Scratch", "State"]],
+        ):
+            v = swapped(8, 0)
+            v["manifest"]["swaps"] = swaps
+            with self.assertRaises(ValueError):
+                CpuFrameSession([v], self.temp.name)
+
+    def test_gate_condition_skips_and_reenables_commit(self):
+        from frame_manifest import validate_frame
+
+        v = variant(8)
+        v["manifest"].update(
+            schema=2, conditions={"commit": {"gate": "pairs", "minimum": 6}}
+        )
+        s = CpuFrameSession([v], self.temp.name)
+        s.step()
+        self.assertEqual(s.storage["State"][0], 42)
+        s.storage["Input"][0] = 6
+        s.step()
+        self.assertEqual(s.storage["State"][0], 43)
+        for stage, gate, minimum in (
+            ("count", "pairs", 1),
+            ("commit", "missing", 1),
+            ("commit", "pairs", 0),
+            ("missing", "pairs", 1),
+        ):
+            v = variant(8)
+            v["manifest"].update(
+                schema=2, conditions={stage: {"gate": gate, "minimum": minimum}}
+            )
+            with self.assertRaises(ValueError):
+                validate_frame(v["manifest"])
+
     def test_same_stage_limits_retry_before_commit(self):
         import copy
 
@@ -113,7 +183,13 @@ class FrameCpuTests(unittest.TestCase):
         self.assertEqual(fresh.step()["step"], 2)
         np.testing.assert_array_equal(fresh.storage["State"][7:9], expected[3:5])
         np.testing.assert_array_equal(fresh.storage["State"][:7], [0xDEADBEEF] * 7)
-        s.reset()
+        # A restart must retain handles even if the lowering LRU evicted kernels.
+        from unittest.mock import patch
+
+        with patch.object(
+            s.compiler, "compile_c", side_effect=AssertionError("compiled on reset")
+        ):
+            s.reset()
         self.assertEqual(s.checkpoint(), initial)
         self.assertEqual(s.step()["step"], 1)
         self.assertEqual(s.checkpoint(), saved)

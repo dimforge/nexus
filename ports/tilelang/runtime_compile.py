@@ -2,13 +2,16 @@
 
 import argparse
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 from cpu_oracle import export_fixtures
-from frame_manifest import from_program, validate_frame
-from ordered import CompilationSession, lower_program
+from frame_manifest import validate_frame
 from parity import digest, evidence_inputs
+from program_cache import prepare_program
 from replay import ROOT, write_json
 
 
@@ -30,10 +33,19 @@ def specialize(
     contact_reduction=False,
     solver_colors=None,
     coloring_rounds=None,
+    cache_directory=None,
 ):
     from runtime_scene_validation import validate_case
-    from scene_kernels import make_program
 
+    started = perf_counter()
+    timings = {}
+    workers = int(
+        os.environ.get(
+            "NEXUS_TILELANG_COMPILE_JOBS", min(4, max(1, (os.cpu_count() or 1) // 2))
+        )
+    )
+    if not 1 <= workers <= 16:
+        raise ValueError("NEXUS_TILELANG_COMPILE_JOBS must be 1..16")
     archive, output = Path(archive).resolve(), Path(output).resolve()
     if target not in ("c", "metal", "ascend", "cuda"):
         raise ValueError("Unsupported compiler target")
@@ -59,6 +71,7 @@ def specialize(
     archive_before = archive_hashes(archive)
     # This mode calls native typed constructors and allocation only. It never
     # advances the Rust CPU solver or uploads expected outputs to the target.
+    before = perf_counter()
     profile = export_fixtures(
         "runtime-scenes",
         output / "native",
@@ -75,6 +88,7 @@ def specialize(
             ),
         ),
     )
+    timings["native_export"] = perf_counter() - before
     layout = json.loads((output / "native/layout.json").read_text())
     operation = (
         "runtime_twist_scene"
@@ -94,14 +108,76 @@ def specialize(
     initial["ColorBudget"] = np.array([case["rounds"], 0xDEADBEEF], np.uint32)
     initial["ColorRequirements"] = np.full(5, 0xDEADBEEF, np.uint32)
     case["buffer_words"].update(ColorBudget=2, ColorRequirements=5)
-    validate_case(layout, case, initial)
-    plans = make_program(layout, case, target)
-    sources, program = lower_program(
-        plans, initial, target, session=CompilationSession()
+    if target == "metal":
+        from scene_execution import grid_words
+
+        case["native_schedule"] = True
+        initial["Dispatches"] = np.zeros(grid_words(case), np.uint32)
+        case["buffer_words"]["Dispatches"] = len(initial["Dispatches"])
+    shapes = initial["Shapes"].reshape(-1, layout["shape_words"])[
+        : case["collider_count"]
+    ]
+    shape_kinds = shapes[:, layout["shape"]["a"] + 3]
+    case["has_composite_shapes"] = bool(
+        np.isin(
+            shape_kinds,
+            [layout["shape_types"]["trimesh"], layout["shape_types"]["polyline"]],
+        ).any()
     )
-    frame = from_program(layout, case, plans, program)
+    initial["BatchIds"][layout["batch"]["contact_sort_collider_shift"]] = max(
+        1, case["collider_count"].bit_length()
+    )
+    validate_case(layout, case, initial)
+    before = perf_counter()
+    cache = None
+    if cache_directory is not None:
+        from kernel_cache import KernelCache
+
+        cache = KernelCache(cache_directory)
+    timings["compiler_identity"] = perf_counter() - before
+    before = perf_counter()
+    sources, program, frame = prepare_program(
+        layout,
+        case,
+        initial,
+        target,
+        cache,
+        workers=workers,
+        timings=timings,
+    )
+    timings["program_preparation"] = perf_counter() - before
+    before = perf_counter()
     for name, source in sources.items():
         (output / name).write_text(source)
+    libraries = {}
+    if cache is not None and target in ("c", "metal"):
+        jobs = {}
+        for stage in program["stages"]:
+            name = stage["source"]
+            abi = {k: stage["bindings"][k] for k in ("schema", "entry", "buffers")}
+            key = (sources[name], json.dumps(abi, sort_keys=True))
+            jobs.setdefault(key, (sources[name], abi, []))[2].append(name)
+
+        def build_library(job):
+            source, abi, names = job
+            payload = (
+                cache.c_library(source, abi)
+                if target == "c"
+                else cache.metal_library(source)
+            )
+            return names, payload
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for names, payload in pool.map(build_library, jobs.values()):
+                if payload is not None:
+                    filename = names[0] + (
+                        ".metallib" if target == "metal" else ".native"
+                    )
+                    (output / filename).write_bytes(payload)
+                    for name in names:
+                        libraries[name] = filename
+    timings["native_libraries"] = perf_counter() - before
+    before = perf_counter()
     for name, words in initial.items():
         words.tofile(output / f"{name}.bin")
     write_json(output / "frame.json", frame)
@@ -111,8 +187,16 @@ def specialize(
         raise ValueError(
             "Compiler sources or native archive changed during specialization"
         )
+    timings["write_inputs"] = perf_counter() - before
+    timings["total"] = perf_counter() - started
+    lowering_tasks = timings.pop("lowering_tasks", [])
     metadata = {
+        "lowering_tasks": lowering_tasks,
+        "timings_seconds": timings,
+        "compile_workers": workers,
         "schema": 1,
+        "libraries": libraries,
+        "cache": cache.stats if cache is not None else None,
         "target": target,
         "level": "source_lowered",
         "inputs": inputs,
@@ -137,14 +221,20 @@ def load_variant(directory):
     for name, expected in metadata["files"].items():
         if Path(name).name != name or digest(directory / name) != expected:
             raise ValueError("Specialization artifact changed")
+    libraries = metadata.get("libraries", {})
+    if any(Path(n).name != n or n not in metadata["files"] for n in libraries.values()):
+        raise ValueError("Invalid compiled library inventory")
     frame = validate_frame(json.loads((directory / "frame.json").read_text()))
     program = frame["program"]
+    if not libraries.keys() <= {s["source"] for s in program["stages"]}:
+        raise ValueError("Library has no corresponding source")
     required = {"frame.json", "case.json", "layout.json"}
     required |= {s["source"] for s in program["stages"]}
     required |= {n + ".bin" for n in program["storage_buffers"]}
     if not required.issubset(metadata["files"]):
         raise ValueError("Specialization omits required artifacts")
     return {
+        "libraries": {n: directory / p for n, p in libraries.items()},
         "manifest": frame,
         "sources": {
             s["source"]: (directory / s["source"]).read_text()
@@ -167,6 +257,7 @@ def main():
     p.add_argument("--contact-reduction", action="store_true")
     p.add_argument("--solver-colors", type=int)
     p.add_argument("--coloring-rounds", type=int)
+    p.add_argument("--cache-directory", type=Path)
     a = p.parse_args()
     specialize(
         a.upload,
@@ -177,6 +268,7 @@ def main():
         a.contact_reduction,
         a.solver_colors,
         a.coloring_rounds,
+        a.cache_directory,
     )
 
 

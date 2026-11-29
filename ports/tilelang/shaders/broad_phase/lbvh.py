@@ -239,7 +239,10 @@ def gpu_lbvh_build(l, groups):
                 delta = p[0]
                 lmax[0] = 2
                 searching[0] = True
-                for _ in T.serial(32):
+                search_steps = T.alloc_local((1,), "int32")
+                search_steps[0] = 0
+                while (search_steps[0] < 32) & searching[0]:
+                    search_steps[0] = search_steps[0] + 1
                     if searching[0]:
                         prefix(Keys, base, current, i, i + lmax[0] * d[0], n, p)
                         if p[0] > delta:
@@ -248,7 +251,10 @@ def gpu_lbvh_build(l, groups):
                             searching[0] = False
                 length[0] = 0
                 t[0] = lmax[0] // 2
-                for _ in T.serial(32):
+                range_steps = T.alloc_local((1,), "int32")
+                range_steps[0] = 0
+                while (range_steps[0] < 32) & (t[0] >= 1):
+                    range_steps[0] = range_steps[0] + 1
                     if t[0] >= 1:
                         prefix(
                             Keys, base, current, i, i + (length[0] + t[0]) * d[0], n, p
@@ -300,7 +306,10 @@ def gpu_lbvh_escapes(l, groups):
                 escape[0] = T.uint32(0xFFFFFFFF)
                 node[0] = i
                 active[0] = True
-                for _ in T.serial(64):
+                escape_steps = T.alloc_local((1,), "int32")
+                escape_steps[0] = 0
+                while (escape_steps[0] < 64) & active[0]:
+                    escape_steps[0] = escape_steps[0] + 1
                     if active[0]:
                         if node[0] == 0:
                             active[0] = False
@@ -419,15 +428,34 @@ def refit_node(l):
     return one
 
 
+def any_lane_active():
+    """Uniform workgroup completion, matching native non-web refit control."""
+
+    @T.macro
+    def one(active, Flag, Result, lane):
+        if lane == 0:
+            Flag[0] = T.uint32(0)
+        T.sync_threads()
+        if active:
+            T.atomic_add(Flag[0], T.uint32(1))
+        T.sync_threads()
+        Result[0] = Flag[0] != 0
+        # Prevent lane zero's next reset from racing with another lane's read.
+        T.sync_threads()
+
+    return one
+
+
 def gpu_lbvh_refit_chunks(l, target):
     cpu = target == "c"
     b, f = l["batch"], l["lbvh_node"]
     w = l["lbvh_node_words"]
     merge = refit_node(l)
     barrier = refit_barrier(target)
+    any_active = any_lane_active()
 
     @T.macro
-    def one(Tree, Frontier, FrontierLen, BatchIds, chunk, batch, lane):
+    def one(Tree, Frontier, FrontierLen, BatchIds, Flag, chunk, batch, lane):
         n = T.cast(BatchIds[b["colliders_len"]], "int32")
         base = scratch_start(BatchIds, b, batch)
         root = root_id(base)
@@ -445,9 +473,14 @@ def gpu_lbvh_refit_chunks(l, target):
                 nodes[slot] = Tree[
                     (root + T.cast(children[slot], "int32")) * w + f["parent"]
                 ]
-        # Fixed-depth schedule matches native web-compatible semantics; all lanes
-        # reach the storage fence even after their arrival is no longer active.
-        for _ in T.serial(64):
+        depth = T.alloc_local((1,), "int32")
+        has_work = T.alloc_local((1,), "bool")
+        depth[0], has_work[0] = 0, True
+        # Completion is workgroup-uniform; every lane still reaches each storage fence.
+        while (depth[0] < 64) & has_work[0]:
+            depth[0] = depth[0] + 1
+            if target == "metal":
+                any_active(active[0], Flag, has_work, lane)
             for t in T.serial(256 if cpu else 1):
                 slot = t if cpu else 0
                 if active[slot]:
@@ -490,9 +523,10 @@ def gpu_lbvh_refit_frontier(l, target):
     w = l["lbvh_node_words"]
     merge = refit_node(l)
     barrier = refit_barrier(target)
+    any_active = any_lane_active()
 
     @T.macro
-    def one(Tree, Frontier, FrontierLen, BatchIds, Rounds, batch, lane):
+    def one(Tree, Frontier, FrontierLen, BatchIds, Rounds, Flag, batch, lane):
         base = scratch_start(BatchIds, b, batch)
         root = root_id(base)
         count = T.cast(T.min(FrontierLen[batch], BatchIds[b["colliders_len"]]), "int32")
@@ -508,7 +542,13 @@ def gpu_lbvh_refit_frontier(l, target):
                 if active[slot]:
                     child = T.cast(Frontier[base + k], "int32")
                     nodes[slot] = Tree[(root + child) * w + f["parent"]]
-            for _ in T.serial(64):
+            depth = T.alloc_local((1,), "int32")
+            has_work = T.alloc_local((1,), "bool")
+            depth[0], has_work[0] = 0, True
+            while (depth[0] < 64) & has_work[0]:
+                depth[0] = depth[0] + 1
+                if target == "metal":
+                    any_active(active[0], Flag, has_work, lane)
                 for t in T.serial(256 if cpu else 1):
                     slot = t if cpu else 0
                     if active[slot]:
@@ -566,6 +606,7 @@ def gpu_lbvh_find_collision_pairs(l, c, target):
         root = root_id(scratch_start(BatchIds, b, batch))
         counts = T.alloc_local((64 if cpu else 1,), "int32")
         current = T.alloc_local((1,), "uint32")
+        visited = T.alloc_local((1,), "int32")
         lo = T.alloc_local((3,), "float32")
         hi = T.alloc_local((3,), "float32")
         hit = T.alloc_local((1,), "bool")
@@ -599,87 +640,79 @@ def gpu_lbvh_find_collision_pairs(l, c, target):
                             Tree, leaf_off + f["aabb"] + a["maxs"] + d
                         ) + T.float32(0.002)
                     current[0] = T.uint32(0)
-                    for _ in T.serial(2 * n):
-                        if current[0] != T.uint32(0xFFFFFFFF):
-                            node = T.cast(current[0], "int32")
-                            off = (root + node) * w
-                            is_leaf = node >= n - 1
-                            maximum = f32(Tree, off + f["max_extent"])
-                            owned = (maximum > T.float32(2) * extent) | (
-                                (leaf < T.cast(Tree[off + f["last_leaf"]], "int32"))
-                                & (maximum >= T.float32(0.5) * extent)
+                    # Rust uses a bounded for + break (its SPIR-V path has a
+                    # macOS while-loop workaround). TileLang's C/Metal emitters
+                    # do not support loop_break; express the same bound and exit
+                    # as a while. Keep publication barriers outside traversal.
+                    visited[0] = 0
+                    while visited[0] < 2 * n and current[0] != T.uint32(0xFFFFFFFF):
+                        visited[0] = visited[0] + 1
+                        node = T.cast(current[0], "int32")
+                        off = (root + node) * w
+                        is_leaf = node >= n - 1
+                        maximum = f32(Tree, off + f["max_extent"])
+                        owned = (maximum > T.float32(2) * extent) | (
+                            (leaf < T.cast(Tree[off + f["last_leaf"]], "int32"))
+                            & (maximum >= T.float32(0.5) * extent)
+                        )
+                        hit[0] = owned
+                        for d in T.serial(3):
+                            hit[0] = (
+                                hit[0]
+                                & (lo[d] <= f32(Tree, off + f["aabb"] + a["maxs"] + d))
+                                & (hi[d] >= f32(Tree, off + f["aabb"] + a["mins"] + d))
                             )
-                            hit[0] = owned
-                            for d in T.serial(3):
-                                hit[0] = (
-                                    hit[0]
-                                    & (
-                                        lo[d]
-                                        <= f32(Tree, off + f["aabb"] + a["maxs"] + d)
-                                    )
-                                    & (
-                                        hi[d]
-                                        >= f32(Tree, off + f["aabb"] + a["mins"] + d)
-                                    )
-                                )
-                            current[0] = T.if_then_else(
-                                hit[0] & ~is_leaf,
-                                Tree[off + f["left"]],
-                                Tree[off + f["escape"]],
+                        current[0] = T.if_then_else(
+                            hit[0] & ~is_leaf,
+                            Tree[off + f["left"]],
+                            Tree[off + f["escape"]],
+                        )
+                        if hit[0] and is_leaf:
+                            j = T.cast(Tree[off + f["left"]], "int32")
+                            gj = (j * nb + batch) * l["group_words"]
+                            fj = (j * nb + batch) * 2
+                            left = (
+                                Groups[gi + g["memberships"]] & Groups[gj + g["filter"]]
+                            ) != T.uint32(0)
+                            right = (
+                                Groups[gj + g["memberships"]] & Groups[gi + g["filter"]]
+                            ) != T.uint32(0)
+                            either = (Groups[gi + g["test_mode"]] == T.uint32(1)) & (
+                                Groups[gj + g["test_mode"]] == T.uint32(1)
                             )
-                            if hit[0] and is_leaf:
-                                j = T.cast(Tree[off + f["left"]], "int32")
-                                gj = (j * nb + batch) * l["group_words"]
-                                fj = (j * nb + batch) * 2
-                                left = (
-                                    Groups[gi + g["memberships"]]
-                                    & Groups[gj + g["filter"]]
-                                ) != T.uint32(0)
-                                right = (
-                                    Groups[gj + g["memberships"]]
-                                    & Groups[gi + g["filter"]]
-                                ) != T.uint32(0)
-                                either = (
-                                    Groups[gi + g["test_mode"]] == T.uint32(1)
-                                ) & (Groups[gj + g["test_mode"]] == T.uint32(1))
-                                allowed = T.if_then_else(
-                                    either, left | right, left & right
+                            allowed = T.if_then_else(either, left | right, left & right)
+                            if (
+                                allowed
+                                and Filters[fi] != Filters[fj]
+                                and (
+                                    Filters[fi + 1] == T.uint32(0)
+                                    or Filters[fi + 1] != Filters[fj + 1]
                                 )
-                                if (
-                                    allowed
-                                    and Filters[fi] != Filters[fj]
-                                    and (
-                                        Filters[fi + 1] == T.uint32(0)
-                                        or Filters[fi + 1] != Filters[fj + 1]
+                            ):
+                                ci = T.cast(T.min(i, j) * nb + batch, "uint32")
+                                cj = T.cast(T.max(i, j) * nb + batch, "uint32")
+                                if counts[slot] < 8:
+                                    WgPairs[
+                                        counts[slot] * pair_stride + pair_lane, 0
+                                    ] = ci
+                                    WgPairs[
+                                        counts[slot] * pair_stride + pair_lane, 1
+                                    ] = cj
+                                    counts[slot] = counts[slot] + 1
+                                else:
+                                    dest = T.atomic_add(
+                                        PairCount[0], T.uint32(1), return_prev=True
                                     )
-                                ):
-                                    ci = T.cast(T.min(i, j) * nb + batch, "uint32")
-                                    cj = T.cast(T.max(i, j) * nb + batch, "uint32")
-                                    if counts[slot] < 8:
-                                        WgPairs[
-                                            counts[slot] * pair_stride + pair_lane, 0
+                                    if dest < BatchIds[b["collision_pairs_capacity"]]:
+                                        Pairs[
+                                            T.cast(dest, "int32") * l["pair_words"]
+                                            + l["pair_colliders"]
                                         ] = ci
-                                        WgPairs[
-                                            counts[slot] * pair_stride + pair_lane, 1
+                                        Pairs[
+                                            T.cast(dest, "int32") * l["pair_words"]
+                                            + l["pair_colliders"]
+                                            + 1
                                         ] = cj
-                                        counts[slot] = counts[slot] + 1
-                                    else:
-                                        dest = T.atomic_add(
-                                            PairCount[0], T.uint32(1), return_prev=True
-                                        )
-                                        if (
-                                            dest
-                                            < BatchIds[b["collision_pairs_capacity"]]
-                                        ):
-                                            Pairs[
-                                                T.cast(dest, "int32") * l["pair_words"]
-                                                + l["pair_colliders"]
-                                            ] = ci
-                                            Pairs[
-                                                T.cast(dest, "int32") * l["pair_words"]
-                                                + l["pair_colliders"]
-                                                + 1
-                                            ] = cj
             Scan[who] = T.cast(counts[slot], "uint32")
         for step in T.serial(6):
             if not cpu:
