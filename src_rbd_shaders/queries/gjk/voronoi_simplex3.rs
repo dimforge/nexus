@@ -2,7 +2,7 @@
 //!
 //! A simplex of dimension up to 3 that uses Voronoï regions for computing point projections.
 
-use crate::queries::gjk::cso_point::{CsoPoint, EPS_TOL};
+use crate::queries::gjk::cso_point::{CsoPoint, EPS_TOL, FLT_EPS};
 use crate::queries::projection::{FEATURE_EDGE, FEATURE_FACE, FEATURE_VERTEX};
 use crate::shapes::{Segment, Tetrahedron, Triangle};
 use glamx::Vec3;
@@ -147,6 +147,7 @@ impl VoronoiSimplex {
                 );
                 let proj = tri.project_local_point_and_get_location(Vec3::ZERO, true);
 
+                let mut point = proj.point;
                 match proj.feature_type {
                     FEATURE_VERTEX => {
                         let i = proj.id as usize;
@@ -195,14 +196,29 @@ impl VoronoiSimplex {
                     }
                     FEATURE_FACE => {
                         s.proj = proj.bcoords;
+                        // The face projection is perpendicular to its plane. Barycentric
+                        // reconstruction can leave a tangential cancellation residual
+                        // that GJK mistakes for a separating direction near the origin.
+                        let normal = (tri.b - tri.a).cross(tri.c - tri.a);
+                        let norm_sq = normal.length_squared();
+                        let scale_sq = tri
+                            .a
+                            .length_squared()
+                            .max(tri.b.length_squared())
+                            .max(tri.c.length_squared());
+                        // Retain the existing projection outside the roundoff-sized
+                        // neighborhood of the origin. Only there can cancellation
+                        // change intersection into an arbitrary separating direction.
+                        if norm_sq > 0.0
+                            && proj.point.length_squared() <= scale_sq * FLT_EPS * FLT_EPS
+                        {
+                            point = normal * (normal.dot(tri.a) / norm_sq);
+                        }
                     }
                     _ => { /* unreachable */ }
                 }
 
-                SimplexProjectionResult {
-                    simplex: s,
-                    point: proj.point,
-                }
+                SimplexProjectionResult { simplex: s, point }
             }
             _ => {
                 let tetra = Tetrahedron::new(
