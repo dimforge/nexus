@@ -43,6 +43,46 @@ fn unrelated_backend_is_rejected() {
     assert!(options(BackendType::Cpu, 32).is_err());
 }
 
+#[test]
+fn cpu_carrier_detects_static_edits_separately_from_live_controls() {
+    futures::executor::block_on(async {
+        let (mut state, body) = scene();
+        let cpu = GpuBackend::Cpu;
+        state.finalize(&cpu).await.unwrap();
+        let mut upload = state
+            .rbd
+            .as_ref()
+            .unwrap()
+            .read_scene_upload(&cpu)
+            .await
+            .unwrap();
+        let mapping: BodySlots = slots(&state).collect();
+        let slot = state.rigid_body_gpu_index(0, body).unwrap() as usize;
+        state
+            .set_rigid_body_pose(&cpu, 0, body, Pose::IDENTITY)
+            .unwrap();
+        state.set_rbd_gravity(&cpu, [1., 0., 0.]);
+        let rbd = state.rbd.as_ref().unwrap();
+        assert!(rbd.matches_cpu_scene_topology(&upload));
+        assert!(mapping.iter().copied().eq(slots(&state)));
+        assert_eq!(
+            changed_ranges(
+                &upload.body_poses,
+                cpu_slice(rbd.body_poses().buffer()).unwrap()
+            ),
+            vec![slot..slot + 1]
+        );
+        assert!(
+            changed_ranges(&upload.velocities, cpu_slice(rbd.vels().buffer()).unwrap()).is_empty()
+        );
+        upload.collider_parents[0] ^= 1;
+        assert!(!rbd.matches_cpu_scene_topology(&upload));
+        upload.collider_parents[0] ^= 1;
+        upload.joint_color_ends.push(0);
+        assert!(!rbd.matches_cpu_scene_topology(&upload));
+    });
+}
+
 async fn exercise(backend_type: BackendType) {
     let cpu = GpuBackend::Cpu;
     let (mut state, body) = scene();

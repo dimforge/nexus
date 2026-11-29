@@ -90,7 +90,7 @@ pub struct GpuImpulseJointSet {
     /// across batches), used to size each per-color solve dispatch exactly.
     color_groups_cpu: Vec<u32>,
     color_groups: Tensor<u32>,
-    joints: Tensor<ImpulseJoint>,
+    pub(crate) joints: Tensor<ImpulseJoint>,
     builders: Tensor<JointConstraintBuilder>,
     constraints: Tensor<JointConstraint>,
 }

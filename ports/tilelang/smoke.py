@@ -9,6 +9,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
+from threading import Event, Lock
 from pathlib import Path
 
 import matrix
@@ -59,35 +62,52 @@ def selected_features(rows=None):
     return rows
 
 
-def run_command(command, cwd, log, deadline, env=None):
-    """One shared wall-clock deadline, including compilation and fixture export."""
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
-        raise TimeoutError("Smoke wall-clock budget exhausted")
-    with log.open("w") as output:
-        process = subprocess.Popen(
-            command,
-            cwd=cwd,
-            env=env,
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
+@contextmanager
+def owned_process(command, **kwargs):
+    if os.name == "nt":
+        from windows_job import owned_process as windows_process
+
+        with windows_process(command, **kwargs) as process:
+            yield process
+        return
+    with subprocess.Popen(command, start_new_session=True, **kwargs) as process:
         try:
-            try:
-                code = process.wait(timeout=remaining)
-            except subprocess.TimeoutExpired as error:
-                raise TimeoutError("Smoke wall-clock budget exhausted") from error
-            if code:
-                raise RuntimeError(f"Command exited {code}; see {log}")
+            yield process
         finally:
-            # Cancel the entire owned group (Cargo/compiler/oracle grandchildren),
-            # including descendants left behind by an interrupted parent.
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
             process.wait(timeout=2)
+
+
+def run_command(command, cwd, log, deadline, env=None, cancel=None):
+    """One shared wall-clock deadline, including compilation and fixture export."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("Smoke wall-clock budget exhausted")
+    with log.open("w") as output:
+        with owned_process(
+            command,
+            cwd=cwd,
+            env=env,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+        ) as process:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("Smoke wall-clock budget exhausted")
+                if cancel is not None and cancel.is_set():
+                    raise RuntimeError("Cancelled after another smoke step failed")
+                try:
+                    timeout = min(remaining, 0.2) if cancel is not None else remaining
+                    code = process.wait(timeout=timeout)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            if code:
+                raise RuntimeError(f"Command exited {code}; see {log}")
 
 
 def validate_report(path, row, target, inputs):
@@ -114,12 +134,13 @@ def run_smoke(target, output, budget):
         "status": "running",
         "target": target,
         "budget_seconds": budget,
+        "unit_backend": "c" if target in ("cuda", "ascend") else target,
         "full_matrix": "not_run; explicit user request required",
         "steps": [],
         "omissions": [
             "long scene trajectories and production-runtime acceptance",
             "exhaustive geometry, LBVH, hubs and scheduling coverage",
-            "Ascend compilation and device execution",
+            "execution on targets other than the selected backend",
         ],
     }
     path = directory / "smoke.json"
@@ -151,36 +172,90 @@ def run_smoke(target, output, budget):
                 for row in rows
             ],
         ]
-        for name, command, cwd, row in steps:
+        if target in ("cuda", "ascend"):
+            steps.insert(
+                0,
+                (
+                    "device-preflight",
+                    [
+                        sys.executable,
+                        str(HERE / "device_replay.py"),
+                        "--target",
+                        target,
+                        "--probe",
+                    ],
+                    ROOT,
+                    None,
+                ),
+            )
+        lock, cancel = Lock(), Event()
+
+        def run_step(spec):
+            name, command, cwd, row = spec
+            if cancel.is_set():
+                return
             step = {
                 "name": name,
                 "command": command,
                 "status": "running",
                 "log": f"{name}.log",
             }
-            receipt["steps"].append(step)
-            write_json(path, receipt)
+            with lock:
+                receipt["steps"].append(step)
+                write_json(path, receipt)
             before = time.monotonic()
             print(f"Smoke: {name} ({before - started:.1f}s elapsed)", flush=True)
             try:
                 run_command(
-                    command, cwd, directory / step["log"], deadline,
-                    env=dict(os.environ, NEXUS_TILELANG_TEST_TARGET=target),
+                    command,
+                    cwd,
+                    directory / step["log"],
+                    deadline,
+                    cancel=cancel,
+                    env=dict(
+                        os.environ, NEXUS_TILELANG_TEST_TARGET=receipt["unit_backend"]
+                    ),
                 )
                 if row is not None:
-                    step["cases"] = validate_report(
+                    case_count = validate_report(
                         directory / name / target / "report.json",
                         row,
                         target,
                         inputs,
                     )
-                step["status"] = "passed"
+                    with lock:
+                        step["cases"] = case_count
+                status = "passed"
             except BaseException:
-                step["status"] = "failed"
+                status = "failed"
                 raise
             finally:
-                step["elapsed_seconds"] = round(time.monotonic() - before, 3)
-                write_json(path, receipt)
+                with lock:
+                    step.update(
+                        status=status, elapsed_seconds=round(time.monotonic() - before, 3)
+                    )
+                    write_json(path, receipt)
+
+        def run_steps(specs):
+            for spec in specs:
+                run_step(spec)
+
+        if target == "cuda":
+            run_step(steps[0])  # Fail before starting either lane without a device.
+            # CPU-only regressions and device fixtures use disjoint outputs. Keep
+            # GPU cases serial and bind both lanes to the same wall-clock deadline.
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [
+                    pool.submit(run_step, steps[1]),
+                    pool.submit(run_steps, steps[2:]),
+                ]
+                try:
+                    for future in as_completed(futures):
+                        future.result()
+                finally:
+                    cancel.set()
+        else:
+            run_steps(steps)
         if evidence_inputs(ROOT) != inputs:
             raise ValueError("Sources changed during smoke run")
         if time.monotonic() >= deadline:
@@ -210,7 +285,9 @@ def budget_seconds(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--target", choices=("c", "metal"), default="c")
+    parser.add_argument(
+        "--target", choices=("c", "metal", "cuda", "ascend"), default="c"
+    )
     parser.add_argument("--output", type=Path, default=HERE / "results-smoke")
     parser.add_argument("--budget-seconds", type=budget_seconds, default=MAX_SECONDS)
     parser.add_argument("--list", action="store_true")
@@ -228,8 +305,6 @@ def main():
             )
         )
         return 0
-    if os.name != "posix":
-        parser.error("The existing C/Metal runners and process cleanup require POSIX")
     return run_smoke(args.target, args.output.resolve(), args.budget_seconds)
 
 

@@ -50,7 +50,7 @@ def package_files(directory):
         str(p.relative_to(directory)): digest(p.read_bytes())
         for p in sorted(directory.rglob("*"))
         if p.is_file()
-        and p.suffix in (".py", ".so", ".dylib", ".dll", ".h", ".hpp")
+        and p.suffix in (".py", ".so", ".dylib", ".dll", ".pyd", ".h", ".hpp")
         and "__pycache__" not in p.parts
     }
 

@@ -13,6 +13,7 @@ rust-reference = ["metal", "dep:nexus_rbd3d", "nexus_rbd3d/metal", "dep:vortx", 
 scene-upload = ["dep:nexus_rbd3d", "nexus_rbd3d/cpu", "dep:futures"]
 
 runtime = ["scene-upload", "dep:sha2"]
+webgpu-comparison = ["runtime", "nexus_rbd3d/webgpu"]
 
 [dependencies]
 khal = { version = "0.4", default-features = false, features = ["derive"] }
@@ -48,6 +49,10 @@ required-features = ["metal"]
 [[bin]]
 name = "runtime-upload"
 required-features = ["scene-upload"]
+
+[[bin]]
+name = "compare-cuda-webgpu"
+required-features = ["webgpu-comparison"]
 
 [[bin]]
 name = "runtime-reference"

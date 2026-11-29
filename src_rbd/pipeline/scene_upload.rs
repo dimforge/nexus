@@ -61,6 +61,60 @@ pub struct RbdSceneUpload {
 }
 
 impl RbdState {
+    /// Solver configuration used to build a scene upload, including the substep duration.
+    pub fn solver_parameters(&self) -> RbdSimParams {
+        self.sim_params_cpu
+    }
+
+    /// Compare all static inputs in a CPU carrier with a previously exported scene.
+    /// Live pose, velocity, gravity and solver parameter edits are handled separately.
+    #[cfg(feature = "cpu")]
+    pub fn matches_cpu_scene_topology(&self, upload: &RbdSceneUpload) -> bool {
+        fn matches<T: khal::backend::DeviceValue + bytemuck::NoUninit>(
+            buffer: &GpuBuffer<T>,
+            expected: &[T],
+        ) -> bool {
+            matches!(buffer, GpuBuffer::Cpu(v) if bytemuck::cast_slice::<T, u8>(v) == bytemuck::cast_slice::<T, u8>(expected))
+        }
+        // Adding an upload field must also classify how a live adapter detects its edits.
+        let RbdSceneUpload {
+            batch_indices,
+            local_mass,
+            collider_local_poses,
+            collider_parents,
+            shapes,
+            materials,
+            groups,
+            pair_filters,
+            vertices,
+            indices,
+            joints,
+            joints_per_batch,
+            joint_color_ends,
+            params: _,
+            gravity: _,
+            body_poses: _,
+            velocities: _,
+        } = upload;
+        self.multibodies.is_empty()
+            && matches(
+                self.batch_indices.buffer(),
+                std::slice::from_ref(batch_indices),
+            )
+            && matches(self.local_mprops.buffer(), local_mass)
+            && matches(self.collider_local_poses.buffer(), collider_local_poses)
+            && matches(self.collider_parent.buffer(), collider_parents)
+            && matches(self.shapes.buffer(), shapes)
+            && matches(self.collider_materials.buffer(), materials)
+            && matches(self.collision_groups.buffer(), groups)
+            && matches(self.pair_filter.buffer(), pair_filters)
+            && matches(self.vertex_buffers.buffer(), vertices)
+            && matches(self.index_buffers.buffer(), indices)
+            && matches(self.joints.joints.buffer(), joints)
+            && self.joints.joints_per_batch() == *joints_per_batch
+            && self.joints.color_ends() == joint_color_ends
+    }
+
     /// Read native inputs for a cold-start simulation on another execution backend.
     ///
     /// This does not mutate or step the state. Submitted work must be complete

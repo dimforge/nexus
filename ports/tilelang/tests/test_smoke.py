@@ -1,11 +1,11 @@
 """Fast checks cannot silently become full qualification or leak timed-out jobs."""
 
 import json
-import os
 import subprocess
 import sys
 import tempfile
 import time
+from threading import Event
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -15,6 +15,29 @@ import smoke
 
 
 class SmokeTests(unittest.TestCase):
+    def test_cuda_runs_host_checks_alongside_serial_physics(self):
+        host, gpu = Event(), Event()
+        rows = smoke.selected_features()
+        operations = []
+
+        def run(command, cwd, log, deadline, **kwargs):
+            if log.stem == "unit-regressions":
+                host.set()
+                self.assertTrue(gpu.wait(3))
+            elif log.stem != "device-preflight":
+                gpu.set()
+                self.assertTrue(host.wait(3))
+                operations.append(log.stem)
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(smoke, "evidence_inputs", return_value={}),
+            patch.object(smoke, "validate_report", return_value=1),
+            patch.object(smoke, "run_command", side_effect=run),
+        ):
+            self.assertEqual(smoke.run_smoke("cuda", Path(folder), 10), 0)
+        self.assertEqual(operations, [row["operation"] for row in rows])
+
     def test_fixed_representative_contracts_and_missing_operation(self):
         rows = smoke.selected_features()
         self.assertEqual([row["operation"] for row in rows], list(smoke.OPERATIONS))
@@ -61,7 +84,6 @@ class SmokeTests(unittest.TestCase):
                 )
             self.assertFalse((root / "expired.log").exists())
 
-    @unittest.skipUnless(os.name == "posix", "POSIX process groups")
     def test_timeout_kills_owned_descendants(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -110,6 +132,22 @@ class SmokeTests(unittest.TestCase):
             self.assertEqual(len(receipt["steps"]), 1)
             self.assertEqual(receipt["suite"], "representative_smoke")
             self.assertEqual(list(Path(folder).rglob("report.json")), [])
+
+    def test_device_preflight_precedes_host_units_and_never_claims_gpu_unit_tests(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(smoke, "evidence_inputs", return_value={}),
+            patch.object(
+                smoke, "run_command", side_effect=RuntimeError("no device")
+            ) as run,
+        ):
+            self.assertEqual(smoke.run_smoke("cuda", Path(folder), 2), 1)
+            self.assertEqual(run.call_count, 1)
+            receipt = json.loads(next(Path(folder).rglob("smoke.json")).read_text())
+            self.assertEqual(receipt["unit_backend"], "c")
+            self.assertEqual(receipt["target"], "cuda")
+            self.assertEqual(receipt["steps"][0]["name"], "device-preflight")
+            self.assertIn("--probe", run.call_args.args[0])
 
     def test_selection_rejects_typos_and_duplicates(self):
         from stage_replay import select_cases

@@ -193,6 +193,7 @@ def lower(layout, case, target):
 
     requested = {"kind": "cuda", "arch": "sm_80"} if target == "cuda" else target
     from ordered import validate_launch
+    from device_compiler import launch_metadata
 
     kernel = make_kernel(layout, case, target)
     blocks = max((case.get("active_bodies", case["count"]) + 63) // 64, 1)
@@ -218,6 +219,7 @@ def lower(layout, case, target):
         source = "#pragma clang fp contract(off)\n" + source
     return source, {
         "schema": 1,
+        **(launch_metadata(function) if target in ("cuda", "ascend") else {}),
         "entry": str(function.attrs["global_symbol"]),
         "buffer_bytes": {
             "Tiles": case["tiles"] * layout["tile_words"] * 4,
@@ -238,7 +240,9 @@ def compile_c(source, bindings, directory):
 
     source_path = directory / "kernel.cpp"
     source_path.write_text(source)
-    library = directory / ("kernel.dylib" if sys.platform == "darwin" else "kernel.so")
+    library = directory / {"darwin": "kernel.dylib", "win32": "kernel.dll"}.get(
+        sys.platform, "kernel.so"
+    )
     compiler = shlex.split(os.environ.get("CXX", "c++"))
     run(
         compiler
@@ -248,7 +252,7 @@ def compile_c(source, bindings, directory):
             "-ffp-contract=off",
             "-fno-strict-aliasing",
             "-shared",
-            "-fPIC",
+            *([] if os.name == "nt" else ["-fPIC"]),
             "-I",
             str(Path(tilelang.__file__).parent / "src"),
             str(source_path),
@@ -268,7 +272,30 @@ def compile_c(source, bindings, directory):
 
 
 def load_c_library(library, bindings, environment):
-    native = ctypes.CDLL(str(library))
+    if os.name == "nt":
+        # Windows locks a loaded image. Keep the build/fixture directory removable
+        # even when a caller still holds the function or a compilation-session cache.
+        import _ctypes
+        import shutil
+        import tempfile
+        import weakref
+
+        with tempfile.NamedTemporaryFile(suffix=".dll", delete=False) as image:
+            with Path(library).open("rb") as source:
+                shutil.copyfileobj(source, image)
+        try:
+            native = ctypes.CDLL(image.name)
+        except BaseException:
+            os.unlink(image.name)
+            raise
+
+        def release(handle, name):
+            _ctypes.FreeLibrary(handle)
+            os.unlink(name)
+
+        weakref.finalize(native, release, native._handle, image.name)
+    else:
+        native = ctypes.CDLL(str(library))
     function = getattr(native, bindings["entry"])
     function.argtypes = [ctypes.c_void_p] * len(bindings["buffers"])
     function.restype = ctypes.c_int32
@@ -344,10 +371,6 @@ def main():
     )
     parser.add_argument("--output", type=Path, default=HERE / "results")
     args = parser.parse_args()
-    if args.target in ("cuda", "ascend") and not args.compile_only:
-        parser.error(
-            "CUDA/Ascend execution runners are not implemented; use --compile-only"
-        )
     if args.boundary_stress and args.operation != "solve":
         parser.error("Boundary stress applies only to solve")
     if args.operation == "all":
@@ -447,6 +470,18 @@ def main():
                 if args.target == "c":
                     result["environment"].update(
                         execute_c(source, bindings, directory, arrays)
+                    )
+                elif args.target in ("cuda", "ascend"):
+                    from device_replay import execute_program
+
+                    result["environment"].update(
+                        execute_program(
+                            {f"kernel.{args.target}": source},
+                            bindings,
+                            directory / "device-build",
+                            arrays,
+                            args.target,
+                        )
                     )
                 else:
                     result["environment"].update(json.loads(run([runner, directory])))

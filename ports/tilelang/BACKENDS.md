@@ -23,6 +23,73 @@ otherwise MSL is compiled on the device. Fast math and floating contraction stay
 disabled. Device pipeline objects and simulation state are not persisted in the
 compiler cache.
 
+## CUDA and Ascend execution adapters
+
+CUDA targets `compute_80` PTX and needs an NVIDIA driver and NVCC. Ascend needs
+CANN's environment, `libascendcl.so` and Bisheng. Use `NEXUS_TILELANG_NVCC` or
+`NEXUS_TILELANG_BISHENG` to select a compiler and `NEXUS_TILELANG_DEVICE` for the
+device ordinal. `NEXUS_TILELANG_DEVICE_CACHE` selects the immutable binary cache.
+
+On Windows, use an x64 Visual Studio developer shell with `cl.exe` and NVCC on
+PATH. Activate a Python 3.13 environment, install the requirements and set
+`PYTHONUTF8=1`. The host C++ tests use LLVM-MinGW's UCRT x86_64 compiler on PATH
+with `CXX=clang++`. `KHAL_SKIP_SPIRV=1` can be used for CPU-only scene export;
+unset it for WebGPU, which also needs cargo-gpu on PATH.
+
+For source generation without CUDA runtime libraries, use a separate compiler:
+
+```sh
+python ports/tilelang/compiler.py /tmp/nexus-device-compiler --cuda-codegen-only
+/tmp/nexus-device-compiler/build-env/bin/python -m pip install --force-reinstall --no-deps /tmp/nexus-device-compiler/wheels/tilelang-*.whl
+python ports/tilelang/device_prepare.py --target cuda --target ascend --output ports/tilelang/results-device-ready --cache-directory /tmp/nexus-device-kernel-cache
+```
+
+Use that compiler environment's interpreter for preparation. The output must be
+new. Preparation exports native initial buffers and lowers/validates the schedule
+without running reference physics. `--upload` accepts another cold-start archive;
+`--pair-capacity` selects its initial capacity. Compilation is not execution.
+
+With Docker available, `device_container_compile.py` compiles prepared programs
+using the digest-pinned vendor images in that tool. Pull those images first;
+an image override is explicit and recorded in the receipt.
+
+```sh
+python ports/tilelang/device_container_compile.py ports/tilelang/results-device-ready/cuda --target cuda --output /tmp/nexus-cuda-vendor-check
+python ports/tilelang/device_container_compile.py ports/tilelang/results-device-ready/ascend --target ascend --output /tmp/nexus-ascend-vendor-check
+```
+
+On the device host, probe before execution:
+
+```sh
+python ports/tilelang/device_replay.py --target cuda --probe
+python ports/tilelang/device_replay.py ports/tilelang/results-device-ready/cuda --target cuda --compile-only
+python ports/tilelang/device_replay.py ports/tilelang/results-device-ready/cuda --target cuda --steps 1
+python ports/tilelang/smoke.py --target cuda
+```
+
+Substitute `ascend` for an NPU. Here `--compile-only` means vendor compilation;
+parity-runner `--compile-only` means source lowering. Device replay checks gates
+and records outputs/provenance; use contract comparisons to establish correctness.
+CUDA smoke runs host regressions on C alongside serial CUDA fixtures within the
+shared 290-second deadline. A timeout is incomplete validation. Failures retain
+sources and build logs and never substitute CPU physics.
+
+For the viewer, use `scripts/run_tilelang_testbed.py --python PYTHON --backend cuda
+--release`. Its `--compare` option adds the Rust CPU reference and should be off
+for performance measurements. The display backend is separate from compute.
+
+The optional `compare-cuda-webgpu` binary accepts an absolute Python path, a new
+workspace, `wide`, `batched` or `mesh`, and an optional kernel-cache directory:
+
+```sh
+python ports/tilelang/cpu_oracle.py --native run --locked --release --no-default-features --features webgpu-comparison --bin compare-cuda-webgpu -- PYTHON WORKSPACE wide
+```
+
+Use `NEXUS_DISABLE_BF=1`. WebGPU supplies the CUDA upload; warm frames are timed
+with completion synchronized and state reads outside the timer. These timings
+must be reported separately from preparation and individual dispatch diagnostics.
+
+
 ## Source compiler and offline Ascend package
 
 The provisional Ascend source profile is `dav-3510` / Ascend 950 SIMT. Confirm the

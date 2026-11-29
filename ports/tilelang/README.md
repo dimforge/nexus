@@ -1,7 +1,7 @@
 # TileLang 3D rigid-body port
 
 This experimental port translates Rust rigid-body shaders while preserving their
-module paths, symbols and numerical behavior. It runs on C and Metal.
+module paths, symbols and numerical behavior. It runs on C and Metal, with CUDA and Ascend device adapters.
 `parity.json`, `inventory.json` and the feature contracts define exact coverage;
 implemented code alone does not establish backend qualification. MPM and 2D are
 outside this port's scope. Ascend execution and synchronization need NPU testing.

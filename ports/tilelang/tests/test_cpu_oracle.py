@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import sys
+import os
 import tempfile
 import unittest
 
@@ -10,6 +11,25 @@ import cpu_oracle
 
 
 class CpuOracleTests(unittest.TestCase):
+    def test_boundary_solver_extraction_accepts_git_checkout_line_endings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            manifest = root / "ports/tilelang/reference"
+            manifest.mkdir(parents=True)
+            relative = Path("src_rbd_shaders/dynamics/solver_utils.rs")
+            solver = root / relative
+            solver.parent.mkdir(parents=True)
+            source = (cpu_oracle.HERE.parents[1] / relative).read_text(encoding="utf-8")
+            env = dict(cpu_oracle.environment(), CARGO_MANIFEST_DIR=str(manifest), OUT_DIR=folder)
+            binary = root / ("extract.exe" if os.name == "nt" else "extract")
+            cpu_oracle.run(["rustc", cpu_oracle.REFERENCE / "build.rs", "--edition=2024", "-o", binary], env)
+            generated = []
+            for newline in ("\n", "\r\n"):
+                solver.write_text(source, encoding="utf-8", newline=newline)
+                cpu_oracle.run([binary], env)
+                generated.append((root / "boundary_solver.rs").read_bytes())
+            self.assertEqual(*generated)
+
     def test_effective_configuration_is_explicit(self):
         inherited = {
             "PATH": "unchanged",

@@ -2,13 +2,13 @@
 
 import argparse
 import json
-import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from time import perf_counter
 
 import numpy as np
 from cpu_oracle import export_fixtures
+from device_compiler import compile_workers
 from frame_manifest import validate_frame
 from parity import digest, evidence_inputs
 from program_cache import prepare_program
@@ -22,6 +22,11 @@ def archive_hashes(directory):
     if any(Path(n).name != n for n in names):
         raise ValueError("Invalid native archive filename")
     return {n: digest(directory / n) for n in sorted(names)}
+
+
+def analytic_pairs_only(shape_kinds, types):
+    """All ball/cuboid pairings take Rust's analytic narrow-phase branch."""
+    return bool(np.isin(shape_kinds, [types["ball"], types["cuboid"]]).all())
 
 
 def specialize(
@@ -39,13 +44,7 @@ def specialize(
 
     started = perf_counter()
     timings = {}
-    workers = int(
-        os.environ.get(
-            "NEXUS_TILELANG_COMPILE_JOBS", min(4, max(1, (os.cpu_count() or 1) // 2))
-        )
-    )
-    if not 1 <= workers <= 16:
-        raise ValueError("NEXUS_TILELANG_COMPILE_JOBS must be 1..16")
+    workers = compile_workers()
     archive, output = Path(archive).resolve(), Path(output).resolve()
     if target not in ("c", "metal", "ascend", "cuda"):
         raise ValueError("Unsupported compiler target")
@@ -108,7 +107,7 @@ def specialize(
     initial["ColorBudget"] = np.array([case["rounds"], 0xDEADBEEF], np.uint32)
     initial["ColorRequirements"] = np.full(5, 0xDEADBEEF, np.uint32)
     case["buffer_words"].update(ColorBudget=2, ColorRequirements=5)
-    if target == "metal":
+    if target in ("metal", "cuda", "ascend"):
         from scene_execution import grid_words
 
         case["native_schedule"] = True
@@ -118,6 +117,8 @@ def specialize(
         : case["collider_count"]
     ]
     shape_kinds = shapes[:, layout["shape"]["a"] + 3]
+    if target == "cuda" and not contact_reduction:
+        case["analytic_pairs_only"] = analytic_pairs_only(shape_kinds, layout["shape_types"])
     case["has_composite_shapes"] = bool(
         np.isin(
             shape_kinds,
@@ -213,9 +214,11 @@ def specialize(
     return metadata
 
 
-def load_variant(directory):
+def load_variant(directory, *, expected_target=None):
     directory = Path(directory)
     metadata = json.loads((directory / "specialization.json").read_text())
+    if expected_target is not None and metadata.get("target", "c") != expected_target:
+        raise ValueError("Specialization target differs from runtime backend")
     if metadata["schema"] != 1:
         raise ValueError("Invalid specialization metadata")
     for name, expected in metadata["files"].items():

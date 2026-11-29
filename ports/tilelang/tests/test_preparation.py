@@ -15,6 +15,15 @@ from ordered import CompilationSession
 
 
 class PreparationTests(unittest.TestCase):
+    def test_analytic_scene_policy_is_conservative_for_mixed_shapes(self):
+        from runtime_compile import analytic_pairs_only
+
+        types = {"ball": 7, "cuboid": 19}
+        for kinds in ([], [7], [19], [7, 19, 7]):
+            self.assertTrue(analytic_pairs_only(kinds, types))
+        for kinds in ([3], [19, 7, 3], [0xffffffff, 19]):
+            self.assertFalse(analytic_pairs_only(kinds, types))
+
     def test_import_graph_tracks_helpers_packages_new_imports_not_tests(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

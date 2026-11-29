@@ -15,7 +15,8 @@ fn main() {
     let root = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let path = root.join("../../../src_rbd_shaders/dynamics/solver_utils.rs");
     println!("cargo:rerun-if-changed={}", path.display());
-    let source = std::fs::read_to_string(path).unwrap();
+    // Match Rust source lines identically on LF and Git autocrlf checkouts.
+    let source = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
     // Copy the current native arithmetic, including point order and friction.
     // Only the CFM branch selector gains a diagnostic override. Marker changes
     // must be reviewed; a second handwritten solver cannot silently drift here.

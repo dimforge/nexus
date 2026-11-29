@@ -251,6 +251,9 @@ pub struct NexusViewer {
     /// instance buffers on the shared-device (WebGPU) path. Compiled lazily on
     /// the first direct sync; reused across demos.
     rbd_prep_render: Option<WgRbdPrepRender>,
+    /// Published TileLang body poses on the renderer's shared WebGPU device.
+    #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
+    tilelang_render_poses: Option<vortx::tensor::Tensor<Pose>>,
     /// Viewer-owned point-cloud node for MPM particles (lazily created in `sync`).
     mpm_node: Option<SceneNodeX>,
     /// GPU kernel that turns raw MPM particle state into per-particle render data
@@ -429,6 +432,8 @@ impl NexusViewer {
             tilelang_previous: None,
             nexus_render: RenderContext::new(),
             rbd_prep_render: None,
+            #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
+            tilelang_render_poses: None,
             mpm_node: None,
             mpm_readback: None,
             mpm_readback_data: None,
@@ -608,10 +613,15 @@ impl NexusViewer {
     /// GPU instance buffers (WebGPU sharing kiss3d's device). When false, `sync`
     /// falls back to the GPU→CPU readback path.
     fn direct_render_path(&self) -> bool {
+        let native = self.ui.backend_type == BackendType::Gpu;
+        #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
+        let ready = native || (self.ui.backend_type.is_tilelang() && self.tilelang.is_some());
+        #[cfg(not(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32"))))]
+        let ready = native;
         self.webgpu_shared
             && !self.rt_active()
             && !self.sensors_active()
-            && self.ui.backend_type == BackendType::Gpu
+            && ready
             && matches!(self.webgpu, Some(KhalGpuBackend::WebGpu(_)))
     }
 
@@ -1203,24 +1213,25 @@ impl NexusViewer {
     async fn sync_with_readback(&mut self, state: &mut NexusState) -> Result<(), GpuBackendError> {
         // Rigid bodies: collider poses → instanced shapes.
         if let Some(rbd) = state.rbd.as_ref() {
-            let poses = rbd.body_poses();
-            let mut cache = vec![Pose::default(); poses.len() as usize];
-            let _ = self
-                .backend()
-                .slow_read_buffer(poses.buffer(), &mut cache)
-                .await;
             #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
-            if self.ui.backend_type.is_tilelang()
-                && let Some(driver) = &self.tilelang
-            {
-                cache.clone_from(
-                    if self.ui.tilelang.compare && self.ui.tilelang.show_reference {
-                        &driver.reference_poses
-                    } else {
-                        &driver.poses
-                    },
-                );
-            }
+            let published = self
+                .tilelang
+                .as_ref()
+                .filter(|_| self.ui.backend_type.is_tilelang())
+                .map(|driver| driver.displayed_poses(&self.ui.tilelang));
+            #[cfg(not(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32"))))]
+            let published: Option<&[Pose]> = None;
+            let cache = if let Some(poses) = published {
+                std::borrow::Cow::Borrowed(poses)
+            } else {
+                let poses = rbd.body_poses();
+                let mut cache = vec![Pose::default(); poses.len() as usize];
+                let _ = self
+                    .backend()
+                    .slow_read_buffer(poses.buffer(), &mut cache)
+                    .await;
+                std::borrow::Cow::Owned(cache)
+            };
             self.nexus_render.update_instances_from_poses(state, &cache);
 
             // Body-attached visual meshes follow the body-origin poses, since
@@ -1228,9 +1239,8 @@ impl NexusViewer {
             // the same poses.
             #[cfg(feature = "dim3")]
             if self.nexus_render.has_visual_nodes() || self.sensors.iter().any(Option::is_some) {
-                let body_cache = cache;
-                self.nexus_render.update_visual_nodes(state, &body_cache);
-                self.body_pose_cache = body_cache;
+                self.nexus_render.update_visual_nodes(state, &cache);
+                self.body_pose_cache = cache.into_owned();
                 self.update_sensor_attachments(state);
             }
         }
@@ -1324,30 +1334,51 @@ impl NexusViewer {
     ) -> Result<(), GpuBackendError> {
         // Rigid bodies: collider poses → instanced shapes.
         if let Some(rbd) = state.rbd.as_ref() {
-            // Zero-readback path: a compute kernel writes render data straight
-            // into kiss3d's GPU instance buffers, reading the live body-pose
-            // buffer directly. No GPU→CPU transfer, no `synchronize`.
-            let backend = self.backend().clone();
+            let backend = self.webgpu.as_ref().unwrap().clone();
             if self.rbd_prep_render.is_none() {
                 self.rbd_prep_render = WgRbdPrepRender::from_backend(&backend).ok();
             }
             if let Some(shader) = self.rbd_prep_render.as_ref() {
                 let body_poses = rbd.body_poses();
+                #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
+                let body_poses = if self.ui.backend_type.is_tilelang() {
+                    let poses = self
+                        .tilelang
+                        .as_ref()
+                        .unwrap()
+                        .displayed_poses(&self.ui.tilelang);
+                    let buffer = &mut self.tilelang_render_poses;
+                    if let Some(tensor) =
+                        buffer.as_mut().filter(|t| t.len() as usize == poses.len())
+                    {
+                        backend.write_buffer(tensor.buffer_mut(), 0, poses)?;
+                    } else {
+                        *buffer = Some(vortx::tensor::Tensor::vector(
+                            &backend,
+                            poses,
+                            khal::BufferUsages::STORAGE | khal::BufferUsages::COPY_DST,
+                        )?);
+                    }
+                    buffer.as_ref().unwrap()
+                } else {
+                    body_poses
+                };
                 let mut enc = backend.begin_encoding();
-                let _ = self
-                    .nexus_render
-                    .update_instances_direct(&backend, state, body_poses, shader, &mut enc);
+                self.nexus_render
+                    .update_instances_direct(&backend, state, body_poses, shader, &mut enc)?;
                 // Body-attached visual meshes (e.g. MJCF `<geom>` visuals)
                 // follow the body-origin poses; drawn as 1-instance nodes so
                 // they too avoid the readback (their local poses are
                 // body-relative, composed onto the body pose in the kernel).
                 #[cfg(feature = "dim3")]
                 if self.nexus_render.has_visual_nodes() {
-                    let _ = self
-                        .nexus_render
-                        .update_visual_nodes_direct(&backend, state, body_poses, shader, &mut enc);
+                    self.nexus_render.update_visual_nodes_direct(
+                        &backend, state, body_poses, shader, &mut enc,
+                    )?;
                 }
-                let _ = backend.submit(enc);
+                backend.submit(enc)?;
+            } else if self.ui.backend_type.is_tilelang() {
+                return self.sync_with_readback(state).await;
             }
         }
 
@@ -1436,6 +1467,8 @@ impl NexusViewer {
         // new backend crashes.
         if self.render_resources_backend != Some(self.ui.backend_type) {
             self.invalidate_render_resources();
+            self.last_gpu_pass_times.clear();
+            self.last_gpu_total_time_ms = 0.0;
             self.render_resources_backend = Some(self.ui.backend_type);
         }
 
@@ -1596,6 +1629,10 @@ impl NexusViewer {
     /// those resources belong to the previous backend's device.
     fn invalidate_render_resources(&mut self) {
         self.rbd_prep_render = None;
+        #[cfg(all(feature = "tilelang", feature = "dim3", not(target_arch = "wasm32")))]
+        {
+            self.tilelang_render_poses = None;
+        }
         self.mpm_readback = None;
         self.mpm_readback_data = None;
         self.mpm_readback_counts = (0, 0);

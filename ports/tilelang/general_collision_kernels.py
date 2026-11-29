@@ -71,18 +71,25 @@ def make_program(l, c, target):
             }
         )
 
-    stage("deferred_pairs")
-    plans[-1]["capacity_gate"] = {
+    analytic_only = c.get("analytic_pairs_only", False)
+    deferred_gate = {
         "id": "deferred_pairs",
         "counters": [{"buffer": "PfmCount", "word": 0}],
         "capacity": c["pair_capacity"],
     }
+    if not analytic_only:
+        stage("deferred_pairs")
+        plans[-1]["capacity_gate"] = deferred_gate
     mapping = identity(plan.BUFFERS)
     append(
         plan.make_program(
             l, case(mapping, kind="contact_plan", count=1, groups=1, threads=1), target
         )
     )
+    if analytic_only:
+        # reset_narrow zeroed PfmCount. Keep its public capacity counter and
+        # retry boundary even when no shape can emit a deferred work item.
+        plans[-1]["capacity_gate"] = deferred_gate
     mapping = identity(narrow.BUFFERS)
     append(
         narrow.make_program(
@@ -91,6 +98,8 @@ def make_program(l, c, target):
             target,
         )
     )
+    if analytic_only:
+        return plans
 
     def sorting(kind, p, first):
         mapping = identity(radix.LOCAL_BUFFERS)

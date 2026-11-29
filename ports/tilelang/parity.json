@@ -37,7 +37,8 @@
     "ports/tilelang/BOUNDARY_NUMERICS.md",
     "ports/tilelang/RUNTIME.md",
     "ports/tilelang/native/build.rs",
-    "ports/tilelang/native/tests/*.rs"
+    "ports/tilelang/native/tests/*.rs",
+    "ports/tilelang/compiler_cuda_codegen.patch"
   ],
   "features": [
     {

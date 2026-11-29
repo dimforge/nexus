@@ -15,6 +15,17 @@ from ordered import CompilationSession
 
 
 class KernelCacheTests(unittest.TestCase):
+    def test_windows_compiler_extension_invalidates_cache(self):
+        from kernel_cache import package_files
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            extension = root / "core.pyd"
+            extension.write_bytes(b"first build")
+            first = package_files(root)
+            extension.write_bytes(b"rebuilt")
+            self.assertNotEqual(first, package_files(root))
+
     def test_identity_key_corruption_and_incomplete_entries(self):
         with tempfile.TemporaryDirectory() as directory:
             a = KernelCache(directory, compiler_identity={"compiler": "a"})

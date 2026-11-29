@@ -51,6 +51,16 @@ The integrated Rust CPU/TileLang contact-reference discrepancy remains a
 blocking gap in `../contracts/runtime_scene.json`. It is not accepted numerical
 variance, and scheduling improvements do not resolve it.
 
+## CUDA and Ascend adapters
+
+Vendor compiler/driver adapters handle immutable kernels, device buffers,
+virtual indirect dispatch and CUDA graph replay. Windows compiler commands and
+cache validation have focused host tests. Source lowering or vendor compilation
+does not establish device execution,
+synchronization or performance. Setup and reproduction commands live in
+`../BACKENDS.md`; detailed run outputs remain ignored local artifacts.
+
 ## Remaining performance work
 
 - `remaining-launch-policy`: Small hub/round-completion stages still use capacity grids, and all-color fusion uses the specialization capacity heuristic. These are bounded remaining launch-policy differences, not a claim of performance equivalence.
+- `cuda-general-collision-register-pressure`: CUDA 13.0.88 PTXAS sm_80 reports 255 registers, 6192 bytes stack frame, 156 bytes spill stores and 184 bytes spill loads in the generated general collision kernel. Static compiler diagnostics only; reassess their runtime impact on the selected device/compiler.

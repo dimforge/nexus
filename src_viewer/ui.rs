@@ -159,7 +159,7 @@ pub fn main_panel(ctx: &egui::Context, state: &mut UiState, gpu_available: bool)
                     Some(UiSection::Performance) => {
                         ui.separator();
                         if state.backend_type.is_tilelang() {
-                            ui.label("TileLang wall time is shown above; includes runtime dispatch/readback. This adapter is for correctness comparison, not throughput benchmarking.");
+                            ui.label(format!("Scene sync {:.2} ms", state.sync_time.as_secs_f64() * 1000.0));
                         } else { performance_ui(
                             ui,
                             &state.counts,
@@ -733,6 +733,16 @@ fn backend_selector(ui: &mut egui::Ui, state: &mut UiState, gpu_available: bool)
         {
             new_backend = Some(BackendType::TileLangC);
         }
+        for (backend, label) in [
+            (BackendType::TileLangCuda, "TileLang (CUDA)"),
+            (BackendType::TileLangAscend, "TileLang (Ascend)"),
+        ] {
+            if ui.radio(state.backend_type == backend, label).clicked()
+                && state.backend_type != backend
+            {
+                new_backend = Some(backend);
+            }
+        }
         #[cfg(feature = "metal")]
         if ui
             .radio(
@@ -770,8 +780,12 @@ fn tilelang_status(ui: &mut egui::Ui, state: &mut UiState) {
         ui.label("Restart after correcting the error, or choose another backend.");
     }
     ui.label(format!(
-        "TileLang {:.2} ms · capacity retries {} · scene rebuilds {}",
-        t.step_ms, t.retries, t.reconstructions
+        "Physics update {:.2} ms\nTileLang solver {:.2} ms · body readback {:.2} ms",
+        t.update_ms, t.solver_ms, t.step_ms - t.solver_ms
+    )).on_hover_text("Wall time for the complete physics update, including live edits, publication and any enabled Rust comparison. Rendering is timed separately.");
+    ui.label(format!(
+        "Capacity retries {} · scene rebuilds {}",
+        t.retries, t.reconstructions
     ));
     ui.label(format!(
         "Preparation {:.2} s{}",
@@ -783,12 +797,23 @@ fn tilelang_status(ui: &mut egui::Ui, state: &mut UiState) {
         }
     ));
     if let Some(cache) = &t.cache {
-        ui.label(format!(
-            "Cache: {} programs + {} lowerings + {} libraries reused; {} lowerings + {} libraries built",
-            cache.program_hits, cache.lowering_hits, cache.binary_hits, cache.lowering_misses, cache.binary_misses
-        ));
-        if cache.binary_hits + cache.binary_misses == 0 {
-            ui.label("Native source compilation used; offline library caching is unavailable.");
+        if matches!(
+            state.backend_type,
+            BackendType::TileLangCuda | BackendType::TileLangAscend
+        ) {
+            ui.label(format!(
+                "Reused {} programs and {} kernel lowerings. Lowered {} kernels.",
+                cache.program_hits, cache.lowering_hits, cache.lowering_misses
+            ));
+            ui.label("The device runtime caches compiled kernels separately.");
+        } else {
+            ui.label(format!(
+                "Cache: {} programs + {} lowerings + {} libraries reused; {} lowerings + {} libraries built",
+                cache.program_hits, cache.lowering_hits, cache.binary_hits, cache.lowering_misses, cache.binary_misses
+            ));
+            if cache.binary_hits + cache.binary_misses == 0 {
+                ui.label("Native source compilation used; offline library caching is unavailable.");
+            }
         }
     }
     if t.reconstructions > 0 {

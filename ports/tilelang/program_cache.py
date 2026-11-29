@@ -29,12 +29,13 @@ def builder_sources(
         package = stem / "__init__.py"
         if package.is_file():
             path = package
-        if not path.is_file() or str(path.relative_to(root)) in found:
+        relative = path.relative_to(root).as_posix()
+        if not path.is_file() or relative in found:
             continue
         if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()):
             raise ValueError("Compiler source outside port")
         source = path.read_bytes()
-        found[str(path.relative_to(root))] = digest(source)
+        found[relative] = digest(source)
         # Python executes parent package initializers before importing a module.
         todo.extend(
             ".".join(module.split(".")[:i]) for i in range(1, len(module.split(".")))

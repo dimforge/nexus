@@ -235,7 +235,7 @@ def build(root, output, results):
             "inputs": inputs,
             "target_profile": "provisional Ascend 950 SIMT; confirm actual device and CANN with Huawei",
             "qualification": "source_lowered_only",
-            "runtime_adapter": "not_implemented; requires selected CANN SDK",
+            "runtime_adapter": "AscendCL adapter available; device qualification required",
             "known_gaps": current["known_gaps"],
             "cases": cases,
             "cpu_oracles": oracles,

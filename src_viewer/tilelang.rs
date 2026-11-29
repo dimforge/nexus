@@ -5,19 +5,33 @@
 //! published TileLang body state. Rendering never substitutes reference output
 //! for a failed TileLang step. Kernel/runtime parity lives in `ports/tilelang`.
 use crate::BackendType;
-use khal::backend::{Backend, GpuBackend};
+use khal::backend::{Backend, DeviceValue, GpuBackend, GpuBuffer};
 use nexus::prelude::{NexusPipeline, NexusState};
-use nexus::rbd::{Velocity, math::Pose, pipeline::RbdSceneUpload};
+use nexus::rbd::{Velocity, math::Pose};
 use nexus_tilelang_native::runtime::{
     CacheStats, RuntimeOptions, TileLangBackend, TileLangSimulation,
 };
 use std::{
-    collections::BTreeMap,
     path::PathBuf,
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
-type BodySlots = BTreeMap<(usize, u32, u32), u32>;
+type BodySlot = ((usize, u32, u32), u32);
+type BodySlots = Vec<BodySlot>;
+
+fn validate_body(slot: u32, pose: &Pose, velocity: &Velocity) -> Result<(), String> {
+    if !pose.translation.is_finite()
+        || !pose.rotation.is_finite()
+        || !velocity.linear.is_finite()
+        || !velocity.angular.is_finite()
+    {
+        return Err(format!("Non-finite state at body slot {slot}"));
+    }
+    if pose.rotation.length_squared() < 1.0e-12 {
+        return Err(format!("Invalid zero quaternion at body slot {slot}"));
+    }
+    Ok(())
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct Comparison {
@@ -39,7 +53,7 @@ impl Comparison {
     ) -> Result<Self, String> {
         let mut result = Self::default();
         let mut squared = 0.0;
-        for &slot in slots.values() {
+        for &(_, slot) in slots {
             let i = slot as usize;
             let (Some(a), Some(b), Some(av), Some(bv)) = (
                 poses.get(i),
@@ -49,20 +63,8 @@ impl Comparison {
             ) else {
                 return Err("Comparison body slot is outside the returned state".into());
             };
-            if !a.translation.is_finite()
-                || !b.translation.is_finite()
-                || !a.rotation.is_finite()
-                || !b.rotation.is_finite()
-                || !av.linear.is_finite()
-                || !bv.linear.is_finite()
-                || !av.angular.is_finite()
-                || !bv.angular.is_finite()
-            {
-                return Err(format!("Non-finite state at body slot {slot}"));
-            }
-            if a.rotation.length_squared() < 1.0e-12 || b.rotation.length_squared() < 1.0e-12 {
-                return Err(format!("Invalid zero quaternion at body slot {slot}"));
-            }
+            validate_body(slot, a, av)?;
+            validate_body(slot, b, bv)?;
             let distance = a.translation.distance(b.translation);
             // q and -q represent the same orientation; atan2 also retains small
             // rotation differences that acos(abs(dot)) rounds to zero.
@@ -93,7 +95,9 @@ pub struct TileLangUi {
     pub error: Option<String>,
     pub comparison: Option<Comparison>,
     pub frames: u64,
+    pub update_ms: f64,
     pub step_ms: f64,
+    pub solver_ms: f64,
     pub rust_ms: Option<f64>,
     pub retries: usize,
     pub reconstructions: usize,
@@ -119,6 +123,8 @@ impl TileLangUi {
 pub fn options(backend: BackendType, native_pair_capacity: u32) -> Result<RuntimeOptions, String> {
     let target = match backend {
         BackendType::TileLangC => TileLangBackend::C,
+        BackendType::TileLangCuda => TileLangBackend::Cuda,
+        BackendType::TileLangAscend => TileLangBackend::Ascend,
         #[cfg(feature = "metal")]
         BackendType::TileLangMetal => TileLangBackend::Metal,
         _ => return Err("Expected a TileLang backend".into()),
@@ -163,10 +169,9 @@ pub fn options(backend: BackendType, native_pair_capacity: u32) -> Result<Runtim
 pub struct TileLangDriver {
     simulation: TileLangSimulation,
     original_options: RuntimeOptions,
-    initial_scene: Vec<u8>,
     restartable: bool,
-    topology: Vec<u8>,
     slots: BodySlots,
+    gravity_bits: Option<[u32; 3]>,
     previous_poses: Vec<Pose>,
     previous_velocities: Vec<Velocity>,
     pub poses: Vec<Pose>,
@@ -174,58 +179,35 @@ pub struct TileLangDriver {
     compare: bool,
 }
 
-fn slots(state: &NexusState) -> BodySlots {
-    let mut result = BodySlots::new();
-    for env in 0..state.num_environments() {
-        for (handle, _) in state.rbd_world(env).bodies.iter() {
-            if let Some(slot) = state.rigid_body_gpu_index(env, handle) {
+fn slots(state: &NexusState) -> impl Iterator<Item = BodySlot> + '_ {
+    (0..state.num_environments()).flat_map(move |env| {
+        state
+            .rbd_world(env)
+            .bodies
+            .iter()
+            .filter_map(move |(handle, _)| {
+                let slot = state.rigid_body_gpu_index(env, handle)?;
                 let (index, generation) = handle.into_raw_parts();
-                result.insert((env, index, generation), slot);
-            }
-        }
-    }
-    result
+                Some(((env, index, generation), slot))
+            })
+    })
 }
 
-fn topology(upload: &RbdSceneUpload) -> Vec<u8> {
-    fn append<T: bytemuck::NoUninit>(out: &mut Vec<u8>, values: &[T]) {
-        out.extend_from_slice(&(values.len() as u64).to_le_bytes());
-        out.extend_from_slice(bytemuck::cast_slice(values));
+fn cpu_slice<T: DeviceValue>(buffer: &GpuBuffer<T>) -> Result<&[T], String> {
+    match buffer {
+        GpuBuffer::Cpu(values) => Ok(values),
+        _ => Err("Expected a CPU scene carrier for TileLang".into()),
     }
-    // Exact bytes, including length boundaries, avoid a hash collision silently
-    // discarding a shape/material/topology edit. Dynamic state is handled below.
-    let mut out = Vec::new();
-    append(&mut out, std::slice::from_ref(&upload.batch_indices));
-    append(&mut out, &upload.local_mass);
-    append(&mut out, &upload.collider_local_poses);
-    append(&mut out, &upload.collider_parents);
-    append(&mut out, &upload.shapes);
-    append(&mut out, &upload.materials);
-    append(&mut out, &upload.groups);
-    append(&mut out, &upload.pair_filters);
-    append(&mut out, &upload.vertices);
-    append(&mut out, &upload.indices);
-    append(&mut out, &upload.joints);
-    append(&mut out, &[upload.joints_per_batch]);
-    append(&mut out, &upload.joint_color_ends);
-    out
 }
 
-fn initial_scene(upload: &RbdSceneUpload) -> Vec<u8> {
-    let mut bytes = topology(upload);
-    bytes.extend_from_slice(bytemuck::bytes_of(&upload.params));
-    bytes.extend_from_slice(bytemuck::bytes_of(&upload.gravity));
-    for values in [
-        bytemuck::cast_slice(&upload.body_poses),
-        bytemuck::cast_slice(&upload.velocities),
-    ] {
-        bytes.extend_from_slice(&(values.len() as u64).to_le_bytes());
-        bytes.extend_from_slice(values);
-    }
-    bytes
+fn same_bytes<T: bytemuck::NoUninit>(a: &[T], b: &[T]) -> bool {
+    bytemuck::cast_slice::<T, u8>(a) == bytemuck::cast_slice::<T, u8>(b)
 }
 
 fn changed_ranges<T: bytemuck::NoUninit>(before: &[T], after: &[T]) -> Vec<std::ops::Range<usize>> {
+    if same_bytes(before, after) {
+        return Vec::new();
+    }
     let mut ranges = Vec::new();
     let mut start = None;
     for (i, value) in after.iter().enumerate() {
@@ -263,6 +245,14 @@ fn validate_scene(state: &NexusState) -> Result<(), String> {
 }
 
 impl TileLangDriver {
+    pub fn displayed_poses(&self, ui: &TileLangUi) -> &[Pose] {
+        if self.compare && ui.show_reference {
+            &self.reference_poses
+        } else {
+            &self.poses
+        }
+    }
+
     /// The options identify trusted compiler code and a new artifact directory.
     /// No Rust solver is run here; both simulations begin from the same upload.
     ///
@@ -284,21 +274,18 @@ impl TileLangDriver {
             .read_scene_upload(&backend)
             .await
             .map_err(|e| e.to_string())?;
-        let topology = topology(&upload);
         let original_options = options.clone();
-        let initial_scene = initial_scene(&upload);
         // SAFETY: compiler paths are selected explicitly by the local testbed
         // user, and its newly allocated artifact directory is caller-owned.
         let simulation = unsafe { TileLangSimulation::from_upload(&upload, options)? };
         Ok(Self {
             simulation,
             original_options,
-            initial_scene,
             restartable: true,
-            topology,
-            slots: slots(state),
+            slots: slots(state).collect(),
+            gravity_bits: None,
             previous_poses: upload.body_poses.clone(),
-            previous_velocities: upload.velocities.clone(),
+            previous_velocities: upload.velocities,
             poses: upload.body_poses.clone(),
             reference_poses: upload.body_poses,
             compare,
@@ -321,21 +308,28 @@ impl TileLangDriver {
         let backend = GpuBackend::Cpu;
         state.finalize(&backend).await.map_err(|e| e.to_string())?;
         validate_scene(state)?;
-        let upload = state
-            .rbd
-            .as_ref()
-            .unwrap()
-            .read_scene_upload(&backend)
-            .await
-            .map_err(|e| e.to_string())?;
-        if self.initial_scene != initial_scene(&upload) || self.slots != slots(state) {
+        let rbd = state.rbd.as_ref().unwrap();
+        let upload = self.simulation.initial_upload();
+        let poses = cpu_slice(rbd.body_poses().buffer())?;
+        let velocities = cpu_slice(rbd.vels().buffer())?;
+        if !rbd.matches_cpu_scene_topology(upload)
+            || self.slots.iter().copied().ne(slots(state))
+            || bytemuck::bytes_of(&rbd.solver_parameters()) != bytemuck::bytes_of(&upload.params)
+            || !same_bytes(
+                cpu_slice(rbd.gravity().buffer())?,
+                std::slice::from_ref(&upload.gravity),
+            )
+            || !same_bytes(poses, &upload.body_poses)
+            || !same_bytes(velocities, &upload.velocities)
+        {
             return Ok(false);
         }
         self.simulation.reset()?;
-        self.previous_poses = upload.body_poses.clone();
-        self.previous_velocities = upload.velocities;
-        self.poses = upload.body_poses.clone();
-        self.reference_poses = upload.body_poses;
+        self.gravity_bits = None;
+        poses.clone_into(&mut self.previous_poses);
+        velocities.clone_into(&mut self.previous_velocities);
+        poses.clone_into(&mut self.poses);
+        poses.clone_into(&mut self.reference_poses);
         self.compare = compare;
         Ok(true)
     }
@@ -377,61 +371,74 @@ impl TileLangDriver {
         pipeline: &mut NexusPipeline,
         ui: &mut TileLangUi,
     ) -> Result<(), String> {
+        let begin = Instant::now();
         let backend = GpuBackend::Cpu;
         state.finalize(&backend).await.map_err(|e| e.to_string())?;
         validate_scene(state)?;
-        let upload = state
-            .rbd
-            .as_ref()
-            .unwrap()
-            .read_scene_upload(&backend)
-            .await
-            .map_err(|e| e.to_string())?;
-        let new_slots = slots(state);
-        let new_topology = topology(&upload);
-        if self.topology != new_topology || self.slots != new_slots {
+        let rbd = state.rbd.as_ref().unwrap();
+        let poses_in = cpu_slice(rbd.body_poses().buffer())?;
+        let velocities_in = cpu_slice(rbd.vels().buffer())?;
+        if !rbd.matches_cpu_scene_topology(self.simulation.initial_upload())
+            || self.slots.iter().copied().ne(slots(state))
+        {
             self.restartable = false;
             // A native rebuild may reset its bodies from the host Rapier world.
             // Start a new comparison segment from that exact upload instead of
             // comparing preserved TileLang bodies with reset reference bodies.
             // This explicit reset is counted in the UI; steady-state frames do
             // not copy reference results into the independent TileLang solver.
+            let upload = rbd
+                .read_scene_upload(&backend)
+                .await
+                .map_err(|e| e.to_string())?;
             self.simulation.replace_scene(&upload, &[])?;
-            self.topology = new_topology;
+            self.gravity_bits = None;
+            self.slots = slots(state).collect();
             ui.reconstructions += 1;
         } else {
             // Only external edits are forwarded. In comparison mode copying the
             // complete Rust state here would erase the very divergence measured.
-            for range in changed_ranges(&self.previous_poses, &upload.body_poses) {
+            for range in changed_ranges(&self.previous_poses, poses_in) {
                 self.simulation
-                    .set_body_poses(range.start, &upload.body_poses[range])?;
+                    .set_body_poses(range.start, &poses_in[range])?;
             }
-            for range in changed_ranges(&self.previous_velocities, &upload.velocities) {
+            for range in changed_ranges(&self.previous_velocities, velocities_in) {
                 self.simulation
-                    .set_velocities(range.start, &upload.velocities[range])?;
+                    .set_velocities(range.start, &velocities_in[range])?;
             }
         }
-        self.slots = new_slots;
         // Reconfiguration replaces the runtime's original upload. A later demo
         // restart must then create fresh state, while reusing compatible code.
-        if upload.params != self.simulation.solver_parameters() {
+        let params = rbd.solver_parameters();
+        if params != self.simulation.solver_parameters() {
             self.restartable = false;
+            self.simulation.set_solver_parameters(params)?;
         }
-        self.simulation.set_solver_parameters(upload.params)?;
-        self.simulation
-            .set_gravity(upload.gravity.truncate().to_array())?;
+        let gravity = cpu_slice(rbd.gravity().buffer())?[0].truncate().to_array();
+        if self.gravity_bits != Some(gravity.map(f32::to_bits)) {
+            self.simulation.set_gravity(gravity)?;
+            self.gravity_bits = Some(gravity.map(f32::to_bits));
+        }
         let time = Instant::now();
         let mut retries = 0;
         for _ in 0..state.rbd_steps_per_frame().max(1) {
             retries += self.simulation.step().map_err(|e| e.to_string())?.retries;
         }
+        let advanced = Instant::now();
+        ui.solver_ms = (advanced - time).as_secs_f64() * 1000.0;
         let poses = self.simulation.body_poses()?;
         let velocities = self.simulation.velocities()?;
         ui.step_ms = time.elapsed().as_secs_f64() * 1000.0;
-        if poses.len() != upload.body_poses.len() || velocities.len() != upload.velocities.len() {
+        if poses.len() != poses_in.len() || velocities.len() != velocities_in.len() {
             return Err("TileLang returned a different native body-storage layout".into());
         }
-        Comparison::measure(&self.slots, &poses, &poses, &velocities, &velocities)?;
+        for &(_, slot) in &self.slots {
+            let i = slot as usize;
+            let (Some(pose), Some(velocity)) = (poses.get(i), velocities.get(i)) else {
+                return Err("Body slot is outside the returned state".into());
+            };
+            validate_body(slot, pose, velocity)?;
+        }
         if self.compare {
             let time = Instant::now();
             pipeline
@@ -440,7 +447,7 @@ impl TileLangDriver {
                 .map_err(|e| e.to_string())?;
             ui.rust_ms = Some(time.elapsed().as_secs_f64() * 1000.0);
             let rbd = state.rbd.as_ref().unwrap();
-            self.previous_poses = backend
+            self.reference_poses = backend
                 .slow_read_vec(rbd.body_poses().buffer())
                 .await
                 .map_err(|e| e.to_string())?;
@@ -451,11 +458,11 @@ impl TileLangDriver {
             ui.comparison = Some(Comparison::measure(
                 &self.slots,
                 &poses,
-                &self.previous_poses,
+                &self.reference_poses,
                 &velocities,
                 &self.previous_velocities,
             )?);
-            self.reference_poses = self.previous_poses.clone();
+            self.previous_poses.clone_from(&self.reference_poses);
         } else {
             // Publish the actual TileLang state for ordinary viewer readback and
             // subsequent live pose/velocity edits. This never runs Rust physics.
@@ -466,12 +473,13 @@ impl TileLangDriver {
             backend
                 .write_buffer(rbd.vels_mut().buffer_mut(), 0, &velocities)
                 .map_err(|e| e.to_string())?;
-            self.previous_poses = poses.clone();
             self.previous_velocities = velocities;
+            self.previous_poses.clone_from(&poses);
         }
         self.poses = poses;
         ui.frames += 1;
         ui.retries += retries;
+        ui.update_ms = begin.elapsed().as_secs_f64() * 1000.0;
         Ok(())
     }
 }

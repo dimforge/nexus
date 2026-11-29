@@ -51,6 +51,12 @@ The C backend retains a Python control process and compiled C++ kernels; Metal
 uses the native Rust/khal executor after specialization. Rust reference physics
 does not run during specialization or replace translated dynamics.
 
+CUDA and Ascend are selected with `TileLangBackend::Cuda` / `Ascend`. Their Python
+adapters own device-resident buffers and ordered streams; failures do not fall
+back to CPU physics. `device_frame.py` shares the frame transaction controller.
+CUDA uses the Driver API and Ascend uses AscendCL with a Bisheng launch wrapper.
+Capacity growth uses device copies, and normal body readback is binary.
+
 ## Frame transactions and capacity growth
 
 `frame_cpu.CpuFrameSession` and the native Metal `FrameSession` enforce the same
