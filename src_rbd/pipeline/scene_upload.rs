@@ -47,7 +47,9 @@ pub struct RbdSceneUpload {
     pub materials: Vec<ColliderMaterial>,
     /// Native interaction-group membership, filters and test modes.
     pub groups: Vec<crate::rapier::geometry::InteractionGroups>,
-    /// Native same-body and adjacent-link exclusion keys.
+    /// Native broad-phase exclusion keys: the first is an environment-local
+    /// body slot (or `u32::MAX` shared by all fixed bodies/parentless colliders),
+    /// and the second is a multibody self-contact exclusion group.
     pub pair_filters: Vec<[u32; 2]>,
     /// Shared native geometry vertices.
     pub vertices: Vec<PaddedVector>,

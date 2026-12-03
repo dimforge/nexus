@@ -1,6 +1,6 @@
 //! Incremental construction of [`RbdState`]: empty allocation, append and removal of bodies.
 
-use crate::broad_phase::{LbvhState, PfmSortState};
+use crate::broad_phase::{FIXED_BODY_KEY, LbvhState, PfmSortState};
 use crate::dynamics::GpuImpulseJointSet;
 #[cfg(feature = "dim3")]
 use crate::dynamics::GpuMultibodySet;
@@ -293,6 +293,7 @@ impl RbdState {
             collider_parent,
             collision_groups,
             pair_filter,
+            fixed_colliders: vec![false; num_bodies_total],
             collider_materials,
             collision_pairs,
             collision_pairs_len,
@@ -479,7 +480,16 @@ impl RbdState {
         // NOTE: appended bodies are free bodies (never multibody links). The
         // pair-filter key stays env-local.
         let pair_filters: Vec<[u32; 2]> = (0..bodies.len() * nb)
-            .map(|i| [(active + i / nb) as u32, 0u32])
+            .map(|i| {
+                let fixed = bodies[i / nb].0.is_fixed();
+                self.fixed_colliders[active * nb + i] = fixed;
+                let key = if fixed {
+                    FIXED_BODY_KEY
+                } else {
+                    (active + i / nb) as u32
+                };
+                [key, 0]
+            })
             .collect();
 
         // The per-body buffers are batch-interleaved: entity slots `[active,
@@ -618,6 +628,8 @@ impl RbdState {
                 relocate!(self.shapes, staging_shapes);
                 relocate!(self.collision_groups, staging_groups);
                 relocate!(self.collider_materials, staging_materials);
+                self.fixed_colliders
+                    .copy_within(last_global..last_global + nb, hole_global);
             }
 
             neutralize.push(last);
@@ -630,6 +642,24 @@ impl RbdState {
 
         if any_copy {
             backend.submit(enc)?;
+        }
+
+        // Pair-filter body keys depend on both the new slot and the moved
+        // body's type. Rebuild them after all relocations, including chains of
+        // swap-removals, before a later append can reuse a vacated slot.
+        for &(_, hole) in &remaps {
+            let base = hole as usize * nb;
+            let filters: Vec<_> = (0..nb)
+                .map(|batch| {
+                    let key = if self.fixed_colliders[base + batch] {
+                        FIXED_BODY_KEY
+                    } else {
+                        hole
+                    };
+                    [key, 0]
+                })
+                .collect();
+            backend.write_buffer(self.pair_filter.buffer_mut(), base as u64, &filters)?;
         }
 
         // The now-topmost slots become inactive padding: neutralize them so
@@ -658,7 +688,6 @@ impl RbdState {
         // `collider_parent` is the identity mapping on the incremental (one
         // collider per body) path and stays identity under swap-remove, so it
         // needs no relocation; only the active body count tracks the colliders.
-        // The same holds for `pair_filter` (`[identity, 0]` on this path).
         self.num_active_bodies = self.num_active_colliders;
         self.rebuild_batch_indices(backend);
         Ok(remaps)
