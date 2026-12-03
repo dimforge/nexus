@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "feature": "rbd.multibody.kinematics3d",
+  "scope": "Three ordered 3D multibody stages with supplied generalized accelerations: velocity integration, joint integration and serial forward kinematics with spatial velocity propagation.",
+  "inputs": ["Infos", "Statics", "Workspace", "Poses", "Dofs", "Accelerations", "Dt", "BatchIds"],
+  "outputs": ["Workspace", "Poses", "Dofs"],
+  "comparison": "multibody_kinematics",
+  "atol": 0.000003,
+  "rtol": 0.00002,
+  "tolerance_reason": "Single-precision quaternion products, trigonometry and rotated velocity propagation over several ordered integration steps.",
+  "preconditions": ["Finite states, valid normalized rotations, parent-before-child links and disjoint writable bodies and DOF regions."],
+  "invariants": ["Read-only buffers, inactive links, locked coordinates, DOF parameter sections and tail words stay bitwise unchanged."],
+  "outside_scope": ["Force and constraint assembly, contact solve, complete robot simulation, 2D and Ascend execution."],
+  "known_gaps": [],
+  "required_cases": ["b1-m0-s1", "b1-m1-s1", "b3-m2-s5", "b33-m2-s8"]
+}

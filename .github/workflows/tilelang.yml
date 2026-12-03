@@ -1,0 +1,275 @@
+name: TileLang parity
+
+on:
+  push:
+    branches: [main, tilelang]
+  pull_request:
+    branches: [main, tilelang]
+  workflow_dispatch:
+    inputs:
+      full_matrix:
+        description: "Explicitly run exhaustive parity and runtime qualification"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TILELANG_CACHE_DIR: /tmp/nexus-tilelang-cache
+  TVM_FFI_CACHE_DIR: /tmp/nexus-tvm-ffi-cache
+
+jobs:
+  quality:
+    name: Python and Rust formatting, lint and shader inventory
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.98.1"
+          components: rustfmt
+      - name: Check Python source
+        run: |
+          python -m pip install ruff==0.17.6
+          ruff check ports/tilelang --exclude evidence --select F,E701,E702,E731
+          ruff format --check ports/tilelang --exclude evidence
+      - name: Check Rust adapter formatting
+        run: |
+          cargo +1.98.1 fmt --manifest-path ports/tilelang/reference/Cargo.toml -- --check
+          cargo +1.98.1 fmt --manifest-path ports/tilelang/native/Cargo.toml -- --check
+      - name: Check Rust-to-TileLang shader mappings
+        run: python ports/tilelang/inventory.py
+
+  host:
+    name: Host contracts (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      PYTHONPATH: ${{ github.workspace }}/ports/tilelang
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: ports/tilelang/requirements.txt
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.98.1"
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Install host-test dependency from the compiler pins
+        run: python -m pip install -c ports/tilelang/requirements.txt numpy
+      - name: Check inventory, evidence guards and matrix routing
+        working-directory: ports/tilelang/tests
+        run: python -m unittest test_inventory test_parity test_matrix -v
+      - name: Check the Rust oracle and vendor-compiler cache contracts
+        working-directory: ports/tilelang/tests
+        run: python -m unittest test_cpu_oracle test_device_compiler -v
+
+  smoke:
+    name: Representative CPU smoke (under five minutes after setup)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: ports/tilelang/requirements.txt
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.98.1"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ports/tilelang/reference/target
+          key: tilelang-smoke-${{ runner.os }}-${{ hashFiles('ports/tilelang/reference/Cargo.lock', 'ports/tilelang/cpu_oracle.py') }}
+      - name: Install compiler and build Rust dependencies (one-time setup)
+        run: |
+          python -m pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r ports/tilelang/requirements.txt
+          python ports/tilelang/cpu_oracle.py build --locked --bin bodies --bin colored --bin joints --bin collision --bin twist
+      - name: Run bounded representative comparisons and regressions
+        run: python ports/tilelang/smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tilelang-smoke
+          path: ports/tilelang/results-smoke/
+          if-no-files-found: warn
+          retention-days: 7
+
+  source:
+    if: github.event_name == 'workflow_dispatch' && inputs.full_matrix
+    name: Source inventory and native oracle
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.98.1"
+          components: rustfmt, clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ports/tilelang/reference/target
+            target
+          key: tilelang-oracles-${{ runner.os }}-${{ hashFiles('ports/tilelang/reference/Cargo.lock', 'ports/tilelang/native/Cargo.lock', 'ports/tilelang/cpu_oracle.py') }}
+      - name: Rust checks with the mandatory noalias guard
+        run: |
+          cargo +1.98.1 fmt --manifest-path ports/tilelang/reference/Cargo.toml -- --check
+          cargo +1.98.1 fmt --manifest-path ports/tilelang/native/Cargo.toml -- --check
+          python ports/tilelang/cpu_oracle.py clippy --locked --all-targets -- -D warnings
+          python ports/tilelang/cpu_oracle.py test --locked --bin cpu-dispatch-check
+          python ports/tilelang/cpu_oracle.py test --locked --release --bin cpu-dispatch-check
+          python ports/tilelang/cpu_oracle.py test --locked --bin schedule-variants
+          python ports/tilelang/cpu_oracle.py test --locked --release --bin schedule-variants
+          python ports/tilelang/cpu_oracle.py --native clippy --locked --no-default-features --features runtime --all-targets -- -D warnings
+          python ports/tilelang/cpu_oracle.py --native test --locked --no-default-features --features runtime
+      - name: Check inventory, tracking and exhaustive matrix routing
+        run: |
+          python -m unittest discover -s ports/tilelang/tests -p test_parity.py -v
+          python -m unittest discover -s ports/tilelang/tests -p test_inventory.py -v
+          python -m unittest discover -s ports/tilelang/tests -p test_matrix.py -v
+          python ports/tilelang/inventory.py
+
+  replay:
+    name: CPU replay shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.98.1"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ports/tilelang/reference/target
+            target
+          key: tilelang-oracles-${{ runner.os }}-${{ hashFiles('ports/tilelang/reference/Cargo.lock', 'ports/tilelang/native/Cargo.lock', 'ports/tilelang/cpu_oracle.py') }}
+      - name: Install pinned portable compiler
+        run: |
+          python -m pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r ports/tilelang/requirements.txt
+      - name: Execute every assigned operation
+        run: python ports/tilelang/matrix.py --full --target c --shard-count 16 --shard-index ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tilelang-cpu-shard-${{ matrix.shard }}
+          path: ports/tilelang/results/
+          if-no-files-found: error
+          retention-days: 7
+
+  regressions:
+    name: Complete CPU evidence and corruption regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: replay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.98.1"
+      - name: Install pinned regression compiler
+        run: |
+          python -m pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r ports/tilelang/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tilelang-cpu-shard-*
+          path: ports/tilelang/results
+          merge-multiple: true
+      - name: Test guards and offline return protocol
+        run: python -m unittest discover -s ports/tilelang/tests -v
+      - name: Require every registered operation and current source
+        run: |
+          python ports/tilelang/parity.py reconcile --evidence-dir ports/tilelang/results
+          python ports/tilelang/parity.py check --require c
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tilelang-qualification
+          path: |
+            ports/tilelang/baseline.json
+            ports/tilelang/evidence/
+          if-no-files-found: warn
+          retention-days: 7
+
+  native-runtime:
+    name: Public Rust backend on CPU
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    needs: replay
+    env:
+      NEXUS_DISABLE_BF: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.98.1"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ports/tilelang/reference/target
+            target
+          key: tilelang-oracles-${{ runner.os }}-${{ hashFiles('ports/tilelang/reference/Cargo.lock', 'ports/tilelang/native/Cargo.lock', 'ports/tilelang/cpu_oracle.py') }}
+      - name: Install pinned compiler
+        run: |
+          python -m pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r ports/tilelang/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tilelang-cpu-shard-*
+          path: ports/tilelang/results
+          merge-multiple: true
+      - name: Run growth, live controls, lifecycle, checkpoints and model switching
+        env:
+          NEXUS_TILELANG_RUNTIME_WORK: ${{ runner.temp }}/native-runtime
+        run: |
+          mkdir -p "$NEXUS_TILELANG_RUNTIME_WORK"
+          export NEXUS_TILELANG_RUNTIME_PYTHON="$(command -v python)"
+          export NEXUS_TILELANG_RUNTIME_EXPECTED="$GITHUB_WORKSPACE/ports/tilelang/results/runtime_scene/c/fixtures/runtime_scene/mesh-contact-joint-f8"
+          export NEXUS_TILELANG_RUNTIME_EXPECTED_UNREDUCED="$GITHUB_WORKSPACE/ports/tilelang/results/runtime_scene/c/fixtures/runtime_scene/mesh-overlap-unreduced-f8"
+          export NEXUS_TILELANG_HUB_EXPECTED="$GITHUB_WORKSPACE/ports/tilelang/results/runtime_scene/c/fixtures/runtime_scene/split-hubs-f8"
+          python ports/tilelang/cpu_oracle.py --native test --locked --no-default-features --features runtime --tests -- --ignored --test-threads=1 --nocapture

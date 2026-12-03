@@ -1,0 +1,10 @@
+.venv/
+results/
+!reference/Cargo.lock
+results-*/
+native/target/
+!native/Cargo.lock
+# Local validation reports are restored or regenerated separately.
+evidence/
+# Source-bound qualification state is restored with its reports.
+baseline.json

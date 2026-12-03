@@ -32,6 +32,8 @@ cuda-oxide = ["cuda", "nexus_rbd2d?/cuda-oxide", "nexus_mpm2d?/cuda-oxide"]
 
 rbd = ["dep:nexus_rbd2d"]
 mpm = ["dep:nexus_mpm2d"]
+# Application-owned solver adapters may use single-threaded runtimes.
+custom-solver = []
 
 [dependencies]
 khal = { workspace = true }

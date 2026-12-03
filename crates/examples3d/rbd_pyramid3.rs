@@ -85,13 +85,44 @@ pub async fn run(
         .add_directional_light(glamx::Vec3::new(1.0, -2.0, 3.0));
     state.finalize(viewer.backend()).await?;
 
+    let measure = std::env::var_os("NEXUS_TIME_PYRAMID").is_some();
+    let mut frame = 0;
+    let mut start = measure.then(std::time::Instant::now);
+    if measure {
+        eprintln!("pyramid_frame,frame,wall_ms,render_ms,simulate_ms,sync_ms,webgpu_pass_ms");
+    }
     while viewer.render_frame().await {
+        let rendered = measure.then(std::time::Instant::now);
         if viewer.simulating() {
             pipeline
                 .simulate(viewer.backend(), &mut state, Some(&mut timestamps))
                 .await?;
         }
+        let simulated = measure.then(std::time::Instant::now);
         viewer.sync(&mut state, Some(&mut timestamps)).await?;
+        if let (Some(previous), Some(rendered), Some(simulated)) = (start, rendered, simulated) {
+            let end = std::time::Instant::now();
+            let ms = |time: std::time::Duration| time.as_secs_f64() * 1000.0;
+            frame += 1;
+            eprintln!(
+                "pyramid_frame,{frame},{:.6},{:.6},{:.6},{:.6},{:.6}",
+                ms(end - previous),
+                ms(rendered - previous),
+                ms(simulated - rendered),
+                ms(end - simulated),
+                state.run_stats.gpu_total_time_ms
+            );
+            #[cfg(all(feature = "tilelang", not(target_arch = "wasm32")))]
+            if viewer.backend_type().is_tilelang() {
+                let t = viewer.tilelang_status();
+                eprintln!(
+                    "tilelang_step,{frame},{:.6},{:.6}",
+                    t.solver_ms,
+                    t.step_ms - t.solver_ms
+                );
+            }
+            start = Some(end);
+        }
     }
 
     Ok(state)

@@ -1,0 +1,2187 @@
+{
+  "schema": 1,
+  "scope": "3D rigid-body execution-path implementation and Rust module representations. Capability completion means its registered simulation/query path is implemented, not that current target qualification has passed or every Rust convenience API has a Python object wrapper. Exact-source evidence and the completion gates remain separate. MPM and 2D are deferred. Articulated 3D support is in progress.",
+  "modules": [
+    {
+      "reference": "src_rbd_shaders/bounding_volumes/aabb.rs",
+      "implementation": "ports/tilelang/shaders/bounding_volumes/aabb.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.broadphase.world_aabbs3d",
+        "rbd.broadphase.brute_pairs3d",
+        "rbd.broadphase.brute_pairs_serial3d",
+        "rbd.broadphase.pairs_program3d"
+      ],
+      "symbols": [
+        "transform_by",
+        "intersects"
+      ],
+      "remaining": "Transform/intersection used by broad-phase contracts; other AABB operations remain unported."
+    },
+    {
+      "reference": "src_rbd_shaders/bounding_volumes/mod.rs",
+      "implementation": "ports/tilelang/shaders/bounding_volumes/__init__.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "Namespace/type reexports only; executable behavior is tracked in the adjacent mirrored modules. No independent kernel is required."
+    },
+    {
+      "reference": "src_rbd_shaders/broad_phase/brute_force.rs",
+      "implementation": "ports/tilelang/shaders/broad_phase/brute_force.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.broadphase.world_aabbs3d",
+        "rbd.broadphase.brute_pairs3d",
+        "rbd.broadphase.brute_pairs_serial3d",
+        "rbd.broadphase.pairs_program3d"
+      ],
+      "symbols": [
+        "gpu_bf_compute_aabbs",
+        "gpu_bf_find_pairs",
+        "gpu_bf_find_pairs_serial"
+      ],
+      "remaining": "All three native entry points and ordered bounds/pairs composition are ported. Production scene integration and hardware qualification remain."
+    },
+    {
+      "reference": "src_rbd_shaders/broad_phase/lbvh.rs",
+      "implementation": "ports/tilelang/shaders/broad_phase/lbvh.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.broadphase.world_aabbs3d",
+        "rbd.broadphase.brute_pairs3d",
+        "rbd.broadphase.brute_pairs_serial3d",
+        "rbd.broadphase.pairs_program3d",
+        "rbd.broadphase.lbvh_domain3d",
+        "rbd.broadphase.lbvh_domain_merge3d",
+        "rbd.broadphase.lbvh_morton3d",
+        "rbd.broadphase.lbvh_build3d",
+        "rbd.broadphase.lbvh_escapes3d",
+        "rbd.broadphase.lbvh_leaves3d",
+        "rbd.broadphase.lbvh_refit_chunks3d",
+        "rbd.broadphase.lbvh_refit_frontier3d",
+        "rbd.broadphase.lbvh_pairs3d",
+        "rbd.broadphase.lbvh_refit_plan3d",
+        "rbd.broadphase.lbvh_reset3d",
+        "rbd.broadphase.flat_list_dispatch3d",
+        "rbd.broadphase.lbvh_program3d",
+        "rbd.pipeline.analytic_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_scene3d",
+        "rbd.pipeline.joint_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_restart3d",
+        "rbd.pipeline.joint_lbvh_restart3d",
+        "rbd.pipeline.analytic_frame_retry3d",
+        "rbd.pipeline.general_frame_retry3d",
+        "rbd.pipeline.joint_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "symbols": [
+        "scratch_start",
+        "gpu_lbvh_compute_domain",
+        "gpu_lbvh_domain_merge",
+        "gpu_lbvh_compute_morton",
+        "gpu_lbvh_build",
+        "gpu_lbvh_escapes",
+        "gpu_lbvh_refit_leaves",
+        "gpu_lbvh_refit_chunks",
+        "gpu_lbvh_refit_frontier",
+        "gpu_lbvh_find_collision_pairs",
+        "gpu_lbvh_refit_plan",
+        "gpu_lbvh_reset_collision_pairs",
+        "gpu_flat_list_dispatch",
+        "root_id",
+        "morton_3d",
+        "expand_bits_3d",
+        "prefix_len",
+        "refit_node",
+        "refit_barrier"
+      ],
+      "remaining": "All 3D entry points are connected to a resident build/refit/traversal program with stable radix sorting. Production integration, performance and Ascend device synchronization remain unqualified."
+    },
+    {
+      "reference": "src_rbd_shaders/broad_phase/mod.rs",
+      "implementation": "ports/tilelang/shaders/broad_phase/__init__.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "Namespace/type reexports only; executable behavior is tracked in the adjacent mirrored modules. No independent kernel is required."
+    },
+    {
+      "reference": "src_rbd_shaders/broad_phase/narrow_phase.rs",
+      "implementation": "ports/tilelang/shaders/broad_phase/narrow_phase.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.collision.analytic_contacts3d",
+        "rbd.collision.reset_narrow3d",
+        "rbd.collision.contact_plan3d",
+        "rbd.pipeline.analytic_collision3d",
+        "rbd.collision.deferred_pairs3d",
+        "rbd.collision.deferred_manifolds3d",
+        "rbd.collision.pfm_pair_keys3d",
+        "rbd.collision.pfm_subshape_keys3d",
+        "rbd.collision.pfm_permuted_keys3d",
+        "rbd.collision.reduce_contacts3d",
+        "rbd.pipeline.general_scene3d",
+        "rbd.pipeline.general_restart3d",
+        "rbd.pipeline.general_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_restart3d",
+        "rbd.pipeline.general_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "symbols": [
+        "gpu_narrow_phase_shape_shape",
+        "gpu_reset_narrow_phase",
+        "gpu_contact_plan",
+        "gpu_narrow_phase_shape_shape_deferred",
+        "gpu_narrow_phase_pfm_pfm",
+        "gpu_pfm_sort_keys",
+        "gpu_pfm_sub_shape_sort_keys",
+        "gpu_pfm_pair_sort_keys_permuted",
+        "gpu_reduce_contacts",
+        "pool_dedup",
+        "trimesh_convex",
+        "polyline_convex"
+      ],
+      "remaining": "All native 3D narrow-phase functions are translated. Resident sort/dispatch composition, runtime overflow retry and full scene qualification remain separate."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/body.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/body.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.body.integrate_linearized3d",
+        "rbd.body.update_mprops3d"
+      ],
+      "symbols": [
+        "integrate_linearized",
+        "to_world"
+      ],
+      "remaining": "The active 3D pipeline uses to_world and integrate_linearized. Constructors/defaults are supplied by native typed upload. Force::integrate, Velocity::integrate/velocity_at_point/apply_impulse remain Rust convenience APIs, not separate TileLang entry points."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/canonical_order.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/canonical_order.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.scheduling.stabilize_body_constraint_ids",
+        "rbd.scheduling.contact_keys3d",
+        "rbd.scheduling.permute_contacts3d",
+        "rbd.scheduling.canonical_contacts3d"
+      ],
+      "symbols": [
+        "gpu_stabilize_body_constraint_ids",
+        "gpu_contact_sort_keys",
+        "gpu_permute_contacts"
+      ],
+      "remaining": "All three native canonical shader entry points are implemented. General deterministic scene scheduling and hardware qualification remain."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/color_buckets.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/color_buckets.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.scheduling.bucket_reset3d",
+        "rbd.scheduling.bucket_count3d",
+        "rbd.scheduling.bucket_scatter3d",
+        "rbd.scheduling.bucket_dispatch3d",
+        "rbd.scheduling.bucket_build3d"
+      ],
+      "symbols": [
+        "bucket_color",
+        "gpu_color_buckets_reset",
+        "gpu_color_buckets_count",
+        "gpu_color_buckets_scatter",
+        "gpu_color_dispatch_grid"
+      ],
+      "remaining": "All entry-point behaviors and ordered bucket construction ported; generic global atomics replace the single-batch local-histogram optimization. Production scene integration and hardware qualification remain."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/coloring.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/coloring.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.scheduling.luby_reset3d",
+        "rbd.scheduling.luby_step3d",
+        "rbd.scheduling.topo_reset3d",
+        "rbd.scheduling.topo_clear3d",
+        "rbd.scheduling.topo_completion3d",
+        "rbd.scheduling.topo_step3d",
+        "rbd.scheduling.topo_fix3d",
+        "rbd.scheduling.topo_finalize3d",
+        "rbd.scheduling.topo_bounded3d",
+        "rbd.scheduling.color_requirements3d"
+      ],
+      "symbols": [
+        "hash",
+        "first_free_color",
+        "nth_free_color",
+        "gpu_reset_luby",
+        "gpu_step_graph_coloring_luby",
+        "gpu_reset_topo_gc",
+        "gpu_clear_completion_flag_topo_gc",
+        "gpu_reset_completion_flag_topo_gc",
+        "gpu_step_graph_coloring_topo_gc",
+        "gpu_fix_conflicts_topo_gc",
+        "gpu_finalize_topo_gc",
+        "gpu_coloring_requirements"
+      ],
+      "remaining": "All native coloring entry points and pre-commit requirements feedback are mirrored. Public runtime selects seeded deterministic Topo and grows its limits; unbounded Luby is not exposed as a portable runtime scheduler. Final source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/constraint.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/constraint.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.contact.coulomb.effective_mass3d"
+      ],
+      "symbols": [
+        "compute_effective_masses"
+      ],
+      "remaining": "Only the named operation contracts are implemented; all other Rust behavior in this module remains unported."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/contact_links.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/contact_links.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.contact.init_links3d",
+        "rbd.contact.match_links3d",
+        "rbd.scheduling.seed_colors3d",
+        "rbd.contact.persistence3d"
+      ],
+      "symbols": [
+        "gpu_init_contact_links",
+        "gpu_match_contact_links",
+        "gpu_seed_colors_from_warmstart",
+        "find_previous_constraint",
+        "can_recycle",
+        "rot_cos"
+      ],
+      "remaining": "All 3D functions are ported; 2D is explicitly deferred. Production adjacency construction and frame scheduling are tracked separately."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/contact_tiles.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/contact_tiles.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "Native HeaderTile/WarmstartTile ABI and tile_lane indexing are represented by Rust-derived layout offsets in Coulomb/twist accessors and kernel_support. There is no separate Python data-object API; fused/tail dispatch substitution is documented in RUNTIME.md."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/coulomb_tiles.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/coulomb_tiles.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.contact.coulomb.solve3d",
+        "rbd.contact.coulomb.prepare3d",
+        "rbd.contact.coulomb.scale_impulses3d",
+        "rbd.contact.coulomb.hub_warmstart3d",
+        "rbd.contact.coulomb.boundary3d"
+      ],
+      "symbols": [
+        "validate_layout",
+        "constraint_warmstart",
+        "tile_warmstart"
+      ],
+      "remaining": "Native tile headers/points are accessed through Rust-derived offsets in the mirrored solver, preparation and warmstart kernels. Public Coulomb runtime is connected; final current-source qualification remains. Host constructors stay in the native typed exporter."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/joint.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/joint.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.joint.motor_params3d",
+        "rbd.joint.init3d",
+        "rbd.joint.update3d",
+        "rbd.joint.orthogonalize3d",
+        "rbd.joint.solve3d",
+        "rbd.joint.program3d",
+        "rbd.pipeline.joint_scene3d",
+        "rbd.pipeline.joint_restart3d",
+        "rbd.pipeline.joint_lbvh_scene3d",
+        "rbd.pipeline.joint_lbvh_restart3d",
+        "rbd.pipeline.joint_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "symbols": [
+        "motor_params"
+      ],
+      "remaining": "Ordinary 3D joint preparation, motors, limits and solving connect to the public runtime and native scene/restart comparisons. Constructors and small helpers can be inlined; native coupled-axis limitations remain. Articulated multibodies and 2D are deferred; final source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/joint_constraint.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/joint_constraint.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.joint.motor_params3d",
+        "rbd.joint.init3d",
+        "rbd.joint.update3d",
+        "rbd.joint.orthogonalize3d",
+        "rbd.joint.solve3d",
+        "rbd.joint.program3d",
+        "rbd.pipeline.joint_scene3d",
+        "rbd.pipeline.joint_restart3d",
+        "rbd.pipeline.joint_lbvh_scene3d",
+        "rbd.pipeline.joint_lbvh_restart3d",
+        "rbd.pipeline.joint_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "symbols": [
+        "gpu_init_joint_constraints",
+        "gpu_update_joint_constraints",
+        "gpu_solve_joint_constraints",
+        "ii_mul"
+      ],
+      "remaining": "Ordinary 3D joint preparation, motors, limits and solving connect to the public runtime and native scene/restart comparisons. Constructors and small helpers can be inlined; native coupled-axis limitations remain. Articulated multibodies and 2D are deferred; final source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/joint_constraint_builder.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/joint_constraint_builder.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.joint.motor_params3d",
+        "rbd.joint.init3d",
+        "rbd.joint.update3d",
+        "rbd.joint.orthogonalize3d",
+        "rbd.joint.solve3d",
+        "rbd.joint.program3d",
+        "rbd.pipeline.joint_scene3d",
+        "rbd.pipeline.joint_restart3d",
+        "rbd.pipeline.joint_lbvh_scene3d",
+        "rbd.pipeline.joint_lbvh_restart3d",
+        "rbd.pipeline.joint_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "symbols": [
+        "orthogonalize_constraints",
+        "solve_joint_constraint",
+        "gcross_matrix",
+        "rotation_diff_conj1_2",
+        "new_helper",
+        "world_frame",
+        "lock_linear",
+        "lock_angular",
+        "limit_linear",
+        "limit_angular",
+        "motor_linear",
+        "motor_angular",
+        "limit_linear_coupled",
+        "motor_linear_coupled",
+        "update_constraint"
+      ],
+      "remaining": "Ordinary 3D joint preparation, motors, limits and solving connect to the public runtime and native scene/restart comparisons. Constructors and small helpers can be inlined; native coupled-axis limitations remain. Articulated multibodies and 2D are deferred; final source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/mass_splitting.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/mass_splitting.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.scheduling.hub_assign3d",
+        "rbd.scheduling.hub_split3d",
+        "rbd.scheduling.hub_dispatch3d",
+        "rbd.scheduling.hub_scatter3d",
+        "rbd.scheduling.hub_average3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "symbols": [
+        "gpu_hub_assign",
+        "gpu_hub_split_constraints",
+        "gpu_hub_dispatch",
+        "gpu_hub_scatter",
+        "gpu_hub_average"
+      ],
+      "remaining": "Connected native C/Metal frame coverage includes one and two 33-contact split hubs and allocation-aware ownership validation. Broad dense-scene stability and Ascend hardware synchronization remain to be qualified; standalone contracts cover capacity overflow and cancellation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/mod.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/__init__.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "Namespace/type reexports only; executable behavior is tracked in the adjacent mirrored modules. No independent kernel is required."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/mprops_update.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/mprops_update.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.body.update_mprops3d",
+        "rbd.body.sync_collider_poses3d"
+      ],
+      "symbols": [
+        "gpu_update_mprops",
+        "gpu_sync_collider_poses"
+      ],
+      "remaining": "Both 3D entry points are ported and individually contracted; 2D remains outside the agreed scope. Full-capacity launches replace grid-stride loops."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/compute_dynamics_pre.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/compute_dynamics_pre.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.kinematics3d",
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "forward_kinematics",
+        "propagate_velocities",
+        "gpu_mb_kinematics_serial",
+        "dof_owner",
+        "update_body_jacobians_direct"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/contact_constraints.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/contact_constraints.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "mb_contact_owner",
+        "gpu_mb_init_contact_constraints",
+        "fill_contact_jac_row",
+        "gpu_mb_finalize_contact_constraints",
+        "gpu_mb_transfer_contact_warmstart"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/contact_sensor.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/contact_sensor.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/crba.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/crba.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "mass_column"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/env_reset.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/env_reset.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/gravity_and_lu.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/gravity_and_lu.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "apply_spring_forces",
+        "link_wrench"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/impulse_joint_constraints/helper.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/impulse_joint_constraints/helper.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/impulse_joint_constraints/jacobians.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/impulse_joint_constraints/jacobians.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/impulse_joint_constraints/kernels.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/impulse_joint_constraints/kernels.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/impulse_joint_constraints/mod.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/impulse_joint_constraints/__init__.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/impulse_joint_constraints/types.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/impulse_joint_constraints/types.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/impulse_joint_constraints/update.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/impulse_joint_constraints/update.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/integrate.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/integrate.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.kinematics3d",
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "gpu_mb_integrate_velocities",
+        "gpu_mb_integrate"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/jacobian.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/jacobian.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "joint_jacobian_column"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/joint_columns_simd.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/joint_columns_simd.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/joint_constraints.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/joint_constraints.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "gpu_mb_init_joint_constraints",
+        "gpu_mb_finalize_joint_constraints"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/link_static_soa.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/link_static_soa.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.kinematics3d",
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "ls_quad_index",
+        "ls_word_index",
+        "ls_int",
+        "ls_float"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/lu.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/lu.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "lu_factor_in_shared_packed",
+        "lu_triangular_solve_in_place_packed",
+        "factor_solve"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/lu_simd.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/lu_simd.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/mod.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/__init__.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/recursive_forces.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/recursive_forces.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "gpu_mb_recursive_forces"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/scatter_motor.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/scatter_motor.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "gpu_mb_delay_tick"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/solve_constraints.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/solve_constraints.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "solve_joint_rows",
+        "solve_contact_rows"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/solve_simd.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/solve_simd.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/substeps_simd.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/substeps_simd.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/types.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/types.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/unroll.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/unroll.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/utils.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/utils.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.kinematics3d",
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "body_to_parent"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/multibody/ws_soa.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/ws_soa.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.kinematics3d",
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "ws_word",
+        "ws_coord",
+        "ws_set_vec",
+        "ws_load",
+        "ws_world_inertia"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/prep_render.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/prep_render.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.render.prepare3d"
+      ],
+      "symbols": [
+        "gpu_rbd_prep_render"
+      ],
+      "remaining": "Native 3D instance preparation is ported; 2D is deferred and renderer interoperability is application-specific."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/sim_params.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/sim_params.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.contact.coulomb.colored_solve3d",
+        "rbd.contact.coulomb.colored_warmstart3d",
+        "rbd.contact.coulomb.colored_cached3d",
+        "rbd.contact.coulomb.colored_program3d",
+        "rbd.contact.coefficients3d",
+        "rbd.body.coefficients3d",
+        "rbd.joint.update3d",
+        "rbd.joint.program3d"
+      ],
+      "symbols": [
+        "contact_coefficients",
+        "body_coefficients",
+        "joint_coefficients"
+      ],
+      "remaining": "Body, contact and joint softness coefficients are ported; unrelated parameter helpers remain."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/solver.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/solver.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.body.integrate_linearized3d",
+        "rbd.body.cleanup3d",
+        "rbd.body.init_bodies3d",
+        "rbd.body.init_increments3d",
+        "rbd.body.apply_increments3d",
+        "rbd.body.finalize3d",
+        "rbd.body.free_step3d",
+        "rbd.scheduling.adjacency_count3d",
+        "rbd.scheduling.adjacency_scatter3d",
+        "rbd.scheduling.adjacency_build3d",
+        "rbd.pipeline.tgs_frame3d",
+        "rbd.pipeline.analytic_scene3d",
+        "rbd.pipeline.joint_scene3d",
+        "rbd.pipeline.general_scene3d",
+        "rbd.pipeline.general_restart3d",
+        "rbd.pipeline.joint_restart3d",
+        "rbd.pipeline.analytic_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_scene3d",
+        "rbd.pipeline.joint_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_restart3d",
+        "rbd.pipeline.joint_lbvh_restart3d",
+        "rbd.pipeline.analytic_frame_retry3d",
+        "rbd.pipeline.general_frame_retry3d",
+        "rbd.pipeline.joint_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "symbols": [
+        "gpu_integrate_linearized",
+        "gpu_solver_cleanup",
+        "gpu_init_solver_bodies",
+        "gpu_init_solver_vels_inc",
+        "gpu_apply_solver_vels_inc",
+        "gpu_solver_finalize",
+        "gpu_solver_count_constraints",
+        "gpu_solver_sort_constraints"
+      ],
+      "remaining": "All active 3D body/adjacency stages connect to the public runtime with joints, hubs and general collision. touches_multibody exclusion remains in graph filtering; articulated solving is deferred. Final current-source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/solver_utils.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/solver_utils.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.contact.coulomb.solve3d",
+        "rbd.contact.coulomb.warmstart3d",
+        "rbd.contact.coulomb.prepare3d",
+        "rbd.contact.coulomb.scale_impulses3d",
+        "rbd.contact.coulomb.boundary3d"
+      ],
+      "symbols": [
+        "solve_points",
+        "warmstart_constraint",
+        "contact_to_constraint_header",
+        "contact_to_constraint_points",
+        "recycle_from",
+        "warmstart_delta",
+        "scale_impulses",
+        "writes_velocity_a",
+        "writes_velocity_b"
+      ],
+      "remaining": "Per-contact solve, preparation, recycling and warmstart are translated. Several Rust accessors and small arithmetic helpers are inlined into these mirrored routines or kernel_support using native-derived offsets. Final current-source qualification remains; native fused/tail launches use ordered portable colors."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/tile_kernels.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.contact.coulomb.solve3d",
+        "rbd.contact.coulomb.warmstart3d",
+        "rbd.contact.coulomb.prepare3d",
+        "rbd.contact.coulomb.scale_impulses3d",
+        "rbd.contact.coulomb.gather_warmstart3d",
+        "rbd.contact.coulomb.hub_warmstart3d",
+        "rbd.contact.coulomb.colored_solve3d",
+        "rbd.contact.coulomb.colored_warmstart3d",
+        "rbd.contact.coulomb.colored_cached3d",
+        "rbd.contact.coulomb.colored_program3d",
+        "rbd.contact.coulomb.boundary3d",
+        "rbd.contact.twist.prepare3d",
+        "rbd.contact.twist.colored_solve3d",
+        "rbd.contact.twist.colored_warmstart3d",
+        "rbd.contact.twist.colored_cached3d",
+        "rbd.contact.twist.colored_program3d",
+        "rbd.contact.twist.scale_impulses3d",
+        "rbd.contact.twist.gather_warmstart3d",
+        "rbd.contact.twist.hub_warmstart3d"
+      ],
+      "symbols": [
+        "gpu_solve_constraints",
+        "gpu_warmstart_constraints",
+        "gpu_prepare_constraints",
+        "transfer_contact_impulses",
+        "gpu_scale_constraint_impulses",
+        "gpu_gather_warmstart_velocities",
+        "gpu_hub_warmstart_constraints",
+        "gpu_solve_constraints_unbiased_cached",
+        "gpu_solve_constraints_fused",
+        "gpu_warmstart_constraints_fused"
+      ],
+      "remaining": "Metal small scenes use native-equivalent fused solve/warmstart with per-batch device barriers. Other targets, large scenes, cached fused and tail variants retain ordered color launches. Ascend synchronization remains unqualified."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/twist_friction.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/twist_friction.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.contact.twist.effective_mass3d",
+        "rbd.contact.twist.warmstart3d",
+        "rbd.contact.twist.solve3d",
+        "rbd.contact.twist.scale3d",
+        "rbd.contact.twist.prepare3d",
+        "rbd.contact.twist.colored_solve3d",
+        "rbd.contact.twist.colored_warmstart3d",
+        "rbd.contact.twist.colored_cached3d",
+        "rbd.contact.twist.colored_program3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "symbols": [
+        "compute_effective_masses",
+        "scale_impulses",
+        "warmstart",
+        "solve",
+        "init_points_with_poses",
+        "recycle_from"
+      ],
+      "remaining": "Compact normal, sliding/twist arithmetic, preparation and recycling are connected to complete native scene and public model-switch tests. Native accessors are inlined through Rust-derived tile offsets. Final source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/dynamics/twist_tiles.rs",
+      "implementation": "ports/tilelang/shaders/dynamics/twist_tiles.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.contact.twist.effective_mass3d",
+        "rbd.contact.twist.warmstart3d",
+        "rbd.contact.twist.solve3d",
+        "rbd.contact.twist.scale3d",
+        "rbd.contact.twist.prepare3d",
+        "rbd.contact.twist.colored_solve3d",
+        "rbd.contact.twist.colored_warmstart3d",
+        "rbd.contact.twist.colored_cached3d",
+        "rbd.contact.twist.colored_program3d",
+        "rbd.contact.twist.scale_impulses3d",
+        "rbd.contact.twist.gather_warmstart3d",
+        "rbd.contact.twist.hub_warmstart3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "symbols": [
+        "validate_layout",
+        "make_kernel",
+        "constraint_warmstart",
+        "gpu_prepare_constraints",
+        "tile_warmstart"
+      ],
+      "remaining": "Compact tile arithmetic, preparation, cache and hub/color scheduling connect to the public runtime. Headers and constructors use native-derived layouts; final current-source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/lib.rs",
+      "implementation": "ports/tilelang/shaders/__init__.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "Native math types/constants and helper expressions are represented by the typed exporter, kernel_support and mirrored call sites. Rust crate exports and language traits have no standalone shader equivalent. This is not a claim that every public Rust convenience function has a Python API."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/contact.rs",
+      "implementation": "ports/tilelang/shaders/queries/contact.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.collision.analytic_contacts3d"
+      ],
+      "symbols": [
+        "combine_coefficient",
+        "ball_ball",
+        "convex_ball",
+        "ball_convex",
+        "cuboid_cuboid"
+      ],
+      "remaining": "Analytic contacts/material combination are mirrored. The generic pfm_pfm route is implemented in contact_pfm_pfm.py and invoked by broad_phase/narrow_phase.py. Final current-source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/contact_manifold.rs",
+      "implementation": "ports/tilelang/shaders/queries/contact_manifold.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "Native ContactPoint/ContactManifold storage comes from Rust-derived layouts. Initialization, single-point construction, clear and flipped witness writes are inlined in mirrored contact/narrow-phase/PFM kernels; no standalone Python object wrapper is claimed."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/contact_pfm_pfm.rs",
+      "implementation": "ports/tilelang/shaders/queries/contact_pfm_pfm.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.query.pfm_manifold3d",
+        "rbd.pipeline.general_scene3d",
+        "rbd.pipeline.general_restart3d",
+        "rbd.pipeline.general_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_restart3d",
+        "rbd.pipeline.general_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "symbols": [
+        "contact_support_map_support_map",
+        "triangle_face_normal_towards",
+        "dedup_manifold_points",
+        "contact_manifold_pfm_pfm"
+      ],
+      "remaining": "All native 3D functions are translated. Paired edge-witness correction and mandatory containment checks are implemented; exact-source execution and production scene integration remain required."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/gjk/cso_point.rs",
+      "implementation": "ports/tilelang/shaders/queries/gjk/cso_point.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.query.simplex_init3d",
+        "rbd.query.support_local3d",
+        "rbd.query.support_world3d",
+        "rbd.query.cso_support3d",
+        "rbd.query.gjk_closest3d"
+      ],
+      "symbols": [
+        "origin",
+        "from_points"
+      ],
+      "remaining": "CSO support and witness construction feed the complete GJK/EPA/PFM path. Rust constructors lower to local buffer writes. Final current-source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/gjk/epa2.rs",
+      "implementation": "ports/tilelang/shaders/queries/gjk/epa2.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/gjk/epa3.rs",
+      "implementation": "ports/tilelang/shaders/queries/gjk/epa3.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.query.epa_closest3d",
+        "rbd.query.gjk_epa3d"
+      ],
+      "symbols": [
+        "none",
+        "face_id_new",
+        "heap_best_index",
+        "heap_peek",
+        "heap_pop",
+        "heap_push",
+        "ccw_face_normal",
+        "face_new_with_proj",
+        "face_new",
+        "face_closest_points",
+        "next_ccw_pt_id",
+        "can_be_seen_by",
+        "compute_silhouette",
+        "expand_silhouette",
+        "closest_points"
+      ],
+      "remaining": "The bounded native EPA routine is translated and connected to general manifold scenes. Local storage initialization replaces Rust constructors. Final current-source qualification remains; Ascend private-memory execution remains untested."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/gjk/gjk.rs",
+      "implementation": "ports/tilelang/shaders/queries/gjk/gjk.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.query.support_local3d",
+        "rbd.query.support_world3d",
+        "rbd.query.cso_support3d",
+        "rbd.query.gjk_closest3d"
+      ],
+      "symbols": [
+        "result",
+        "gjk_result_intersection",
+        "gjk_result_closest_points",
+        "gjk_result_proximity",
+        "gjk_result_no_intersection",
+        "cso_point_from_shapes",
+        "closest_points"
+      ],
+      "remaining": "Bounded native GJK is connected to EPA and polygonal manifolds. Result constructors lower to local buffer writes; final current-source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/gjk/mod.rs",
+      "implementation": "ports/tilelang/shaders/queries/gjk/__init__.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "Namespace/type reexports only; executable behavior is tracked in the adjacent mirrored modules. No independent kernel is required."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/gjk/voronoi_simplex2.rs",
+      "implementation": "ports/tilelang/shaders/queries/gjk/voronoi_simplex2.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/gjk/voronoi_simplex3.rs",
+      "implementation": "ports/tilelang/shaders/queries/gjk/voronoi_simplex3.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.query.simplex_init3d",
+        "rbd.query.simplex_add3d",
+        "rbd.query.simplex_project3d"
+      ],
+      "symbols": [
+        "init",
+        "add_point",
+        "swap_vertices",
+        "project_origin_and_reduce"
+      ],
+      "remaining": "All native 3D simplex methods are mirrored; GJK result extraction lives in gjk.rs and remains separate."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/mod.rs",
+      "implementation": "ports/tilelang/shaders/queries/__init__.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.query.segment_projection3d",
+        "rbd.query.triangle_projection3d",
+        "rbd.query.tetrahedron_projection3d",
+        "rbd.query.simplex_init3d",
+        "rbd.query.simplex_add3d",
+        "rbd.query.simplex_project3d"
+      ],
+      "symbols": [
+        "relative_eq"
+      ],
+      "remaining": "Other query modules remain separate; only whole-vector approximate equality is used by these projections."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/polygonal_feature.rs",
+      "implementation": "ports/tilelang/shaders/queries/polygonal_feature.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.collision.analytic_contacts3d",
+        "rbd.query.polygonal_contacts3d"
+      ],
+      "symbols": [
+        "is_outside",
+        "closest_points_line2d",
+        "push_candidate",
+        "manifold_reduction",
+        "contacts_face_face",
+        "candidate",
+        "closest_points_segment_segment",
+        "clip_segment_segment",
+        "contacts_edge_edge",
+        "contacts"
+      ],
+      "remaining": "3D feature clipping and secondary witnesses connect to complete PFM/deferred native scenes. Native constructors and small helpers may be inlined; active 3D behavior is covered by registered feature/manifold contracts. Final current-source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/projection.rs",
+      "implementation": "ports/tilelang/shaders/queries/projection.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.query.segment_projection3d",
+        "rbd.query.triangle_projection3d",
+        "rbd.query.tetrahedron_projection3d",
+        "rbd.query.simplex_init3d",
+        "rbd.query.simplex_add3d",
+        "rbd.query.simplex_project3d"
+      ],
+      "symbols": [
+        "location",
+        "vertex",
+        "edge",
+        "solid",
+        "barycentric_coordinates"
+      ],
+      "remaining": "Projection flags, locations and barycentric conversion support the registered primitive, mesh and Shape point queries. Native constructors are represented by local-buffer writes. Final current-source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/ray.rs",
+      "implementation": "ports/tilelang/shaders/queries/ray.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.query.ray_point3d"
+      ],
+      "symbols": [
+        "point_at"
+      ],
+      "remaining": "Native ray representation and point evaluation; this Rust module contains no raycast implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/queries/sat.rs",
+      "implementation": "ports/tilelang/shaders/queries/sat.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.collision.analytic_contacts3d"
+      ],
+      "symbols": [
+        "cuboid_cuboid_compute_separation_wrt_local_line",
+        "cuboid_cuboid_find_local_separating_normal_oneway",
+        "cuboid_cuboid_find_local_separating_edge_twoway"
+      ],
+      "remaining": "All 3D cuboid SAT functions used by the native analytic contract; 2D is deferred."
+    },
+    {
+      "reference": "src_rbd_shaders/shapes/capsule.rs",
+      "implementation": "ports/tilelang/shaders/shapes/capsule.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.collision.analytic_contacts3d",
+        "rbd.query.support_local3d",
+        "rbd.query.support_world3d",
+        "rbd.query.cso_support3d",
+        "rbd.query.gjk_closest3d",
+        "rbd.query.support_face3d",
+        "rbd.query.shape_project_local3d",
+        "rbd.query.shape_project_local_boundary3d",
+        "rbd.query.shape_project_world3d",
+        "rbd.query.shape_project_world_boundary3d"
+      ],
+      "symbols": [
+        "project_local_point_on_boundary",
+        "orthonormal_basis3",
+        "any_orthogonal_vector",
+        "local_support_point",
+        "support_face",
+        "project_local_point"
+      ],
+      "remaining": "Public local/world solid/boundary point projection is now ported alongside collision support. Native ball-center boundary singularity is explicit in the query contract; final source reconciliation remains."
+    },
+    {
+      "reference": "src_rbd_shaders/shapes/cone.rs",
+      "implementation": "ports/tilelang/shaders/shapes/cone.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.collision.analytic_contacts3d",
+        "rbd.query.support_local3d",
+        "rbd.query.support_world3d",
+        "rbd.query.cso_support3d",
+        "rbd.query.gjk_closest3d",
+        "rbd.query.support_face3d",
+        "rbd.query.shape_project_local3d",
+        "rbd.query.shape_project_local_boundary3d",
+        "rbd.query.shape_project_world3d",
+        "rbd.query.shape_project_world_boundary3d"
+      ],
+      "symbols": [
+        "project_local_point_on_boundary",
+        "local_support_point",
+        "support_face",
+        "project_local_point"
+      ],
+      "remaining": "Public local/world solid/boundary point projection is now ported alongside collision support. Native ball-center boundary singularity is explicit in the query contract; final source reconciliation remains."
+    },
+    {
+      "reference": "src_rbd_shaders/shapes/convex_polyhedron.rs",
+      "implementation": "ports/tilelang/shaders/shapes/convex_polyhedron.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.broadphase.world_aabbs3d",
+        "rbd.broadphase.pairs_program3d",
+        "rbd.query.support_local3d",
+        "rbd.query.support_world3d",
+        "rbd.query.cso_support3d",
+        "rbd.query.gjk_closest3d",
+        "rbd.query.support_face3d"
+      ],
+      "symbols": [
+        "aabb",
+        "local_support_point",
+        "support_face"
+      ],
+      "remaining": "Native bounds, support points/faces and GJK/EPA/PFM composition are connected. Mesh descriptors/constructors remain native typed upload, not Python object APIs. Final current-source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/shapes/cylinder.rs",
+      "implementation": "ports/tilelang/shaders/shapes/cylinder.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.collision.analytic_contacts3d",
+        "rbd.query.support_local3d",
+        "rbd.query.support_world3d",
+        "rbd.query.cso_support3d",
+        "rbd.query.gjk_closest3d",
+        "rbd.query.support_face3d",
+        "rbd.query.shape_project_local3d",
+        "rbd.query.shape_project_local_boundary3d",
+        "rbd.query.shape_project_world3d",
+        "rbd.query.shape_project_world_boundary3d"
+      ],
+      "symbols": [
+        "project_local_point_on_boundary",
+        "local_support_point",
+        "support_face",
+        "project_local_point"
+      ],
+      "remaining": "Public local/world solid/boundary point projection is now ported alongside collision support. Native ball-center boundary singularity is explicit in the query contract; final source reconciliation remains."
+    },
+    {
+      "reference": "src_rbd_shaders/shapes/mod.rs",
+      "implementation": "ports/tilelang/shaders/shapes/__init__.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.query.support_local3d",
+        "rbd.query.support_world3d",
+        "rbd.query.cso_support3d",
+        "rbd.query.gjk_closest3d"
+      ],
+      "symbols": [
+        "ball_local_support_point",
+        "cuboid_local_support_point"
+      ],
+      "remaining": "Native convex support and cold bounded GJK callers are ported; support faces, EPA/manifold composition and production queries remain separate."
+    },
+    {
+      "reference": "src_rbd_shaders/shapes/polyline.rs",
+      "implementation": "ports/tilelang/shaders/shapes/polyline.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.collision.deferred_pairs3d",
+        "rbd.pipeline.general_scene3d",
+        "rbd.pipeline.general_restart3d",
+        "rbd.pipeline.general_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_restart3d",
+        "rbd.pipeline.general_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "symbols": [
+        "bvh_node_idx",
+        "bvh_node_aabb",
+        "segment"
+      ],
+      "remaining": "All polyline collision geometry is covered by shape bounds and deferred segment extraction; construction/accessors are host layout operations."
+    },
+    {
+      "reference": "src_rbd_shaders/shapes/segment.rs",
+      "implementation": "ports/tilelang/shaders/shapes/segment.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.collision.analytic_contacts3d",
+        "rbd.query.segment_projection3d",
+        "rbd.query.triangle_projection3d",
+        "rbd.query.tetrahedron_projection3d",
+        "rbd.query.simplex_init3d",
+        "rbd.query.simplex_add3d",
+        "rbd.query.simplex_project3d"
+      ],
+      "symbols": [
+        "project_local_point",
+        "project_local_point_and_get_location"
+      ],
+      "remaining": "3D segment bounds/projection and polyline support are connected; descriptor constructors stay in native typed upload. Final current-source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/shapes/shape.rs",
+      "implementation": "ports/tilelang/shaders/shapes/shape.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.broadphase.world_aabbs3d",
+        "rbd.broadphase.pairs_program3d",
+        "rbd.collision.analytic_contacts3d",
+        "rbd.query.support_local3d",
+        "rbd.query.support_world3d",
+        "rbd.query.cso_support3d",
+        "rbd.query.gjk_closest3d",
+        "rbd.query.support_face3d",
+        "rbd.query.pfm_subshape3d",
+        "rbd.collision.deferred_pairs3d",
+        "rbd.pipeline.general_scene3d",
+        "rbd.pipeline.general_restart3d",
+        "rbd.pipeline.general_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_restart3d",
+        "rbd.pipeline.general_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.query.shape_project_local3d",
+        "rbd.query.shape_project_local_boundary3d",
+        "rbd.query.shape_project_world3d",
+        "rbd.query.shape_project_world_boundary3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "symbols": [
+        "compute_aabb",
+        "primitive_local_extent",
+        "project_local_point_on_boundary",
+        "project_cuboid_boundary",
+        "cuboid_support_point",
+        "cuboid_support_face",
+        "local_support_point",
+        "support_point",
+        "support_face",
+        "pfm_subshape",
+        "local_extent",
+        "project_local_point",
+        "project_point",
+        "project_point_on_boundary"
+      ],
+      "remaining": "Public local/world solid/boundary point projection is now ported alongside collision support. Native ball-center boundary singularity is explicit in the query contract; final source reconciliation remains."
+    },
+    {
+      "reference": "src_rbd_shaders/shapes/tetrahedron.rs",
+      "implementation": "ports/tilelang/shaders/shapes/tetrahedron.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.query.segment_projection3d",
+        "rbd.query.triangle_projection3d",
+        "rbd.query.tetrahedron_projection3d",
+        "rbd.query.simplex_init3d",
+        "rbd.query.simplex_add3d",
+        "rbd.query.simplex_project3d"
+      ],
+      "symbols": [
+        "check_edge",
+        "check_face",
+        "project_local_point_and_get_location"
+      ],
+      "remaining": "Native tetrahedron projection and Voronoi tests feed the GJK/EPA simplex path. Constructors are represented by local buffers; final current-source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/shapes/triangle.rs",
+      "implementation": "ports/tilelang/shaders/shapes/triangle.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.broadphase.world_aabbs3d",
+        "rbd.broadphase.pairs_program3d",
+        "rbd.query.segment_projection3d",
+        "rbd.query.triangle_projection3d",
+        "rbd.query.tetrahedron_projection3d",
+        "rbd.query.simplex_init3d",
+        "rbd.query.simplex_add3d",
+        "rbd.query.simplex_project3d",
+        "rbd.query.support_local3d",
+        "rbd.query.support_world3d",
+        "rbd.query.cso_support3d",
+        "rbd.query.gjk_closest3d",
+        "rbd.query.support_face3d"
+      ],
+      "symbols": [
+        "aabb",
+        "stable_check_edges_voronoi",
+        "project_local_point_and_get_location",
+        "local_support_point",
+        "support_face"
+      ],
+      "remaining": "3D triangle projection, support faces and clipping connect to mesh/PFM queries and scenes. Constructors and private predicates are represented inside these routines; final current-source qualification remains."
+    },
+    {
+      "reference": "src_rbd_shaders/shapes/trimesh.rs",
+      "implementation": "ports/tilelang/shaders/shapes/trimesh.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.collision.deferred_pairs3d",
+        "rbd.pipeline.general_scene3d",
+        "rbd.pipeline.general_restart3d",
+        "rbd.pipeline.general_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_restart3d",
+        "rbd.pipeline.general_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.query.mesh_projection3d",
+        "rbd.query.mesh_pseudo_normal3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "symbols": [
+        "bvh_node_idx",
+        "bvh_node_aabb",
+        "triangle_vids",
+        "triangle",
+        "project_local_point",
+        "pseudo_normal",
+        "triangle_project_local_point_and_get_location"
+      ],
+      "remaining": "Native 3D mesh traversal, extraction and point queries are ported; mesh construction remains host-owned."
+    },
+    {
+      "reference": "src_rbd_shaders/tests/coloring.rs",
+      "implementation": "ports/tilelang/shaders/tests/coloring.py",
+      "coverage": "reference_test",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/tests/contact_constraints.rs",
+      "implementation": "ports/tilelang/shaders/tests/contact_constraints.py",
+      "coverage": "reference_test",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/tests/contact_solver.rs",
+      "implementation": "ports/tilelang/shaders/tests/contact_solver.py",
+      "coverage": "reference_test",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/tests/epa.rs",
+      "implementation": "ports/tilelang/shaders/tests/epa.py",
+      "coverage": "reference_test",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/tests/gjk.rs",
+      "implementation": "ports/tilelang/shaders/tests/gjk.py",
+      "coverage": "reference_test",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/tests/hub_split.rs",
+      "implementation": "ports/tilelang/shaders/tests/hub_split.py",
+      "coverage": "reference_test",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/tests/linalg.rs",
+      "implementation": "ports/tilelang/shaders/tests/linalg.py",
+      "coverage": "reference_test",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/tests/mod.rs",
+      "implementation": "ports/tilelang/shaders/tests/__init__.py",
+      "coverage": "reference_test",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/tests/pfm_pfm.rs",
+      "implementation": "ports/tilelang/shaders/tests/pfm_pfm.py",
+      "coverage": "reference_test",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/tests/twist_friction.rs",
+      "implementation": "ports/tilelang/shaders/tests/twist_friction.py",
+      "coverage": "reference_test",
+      "operations": [],
+      "symbols": [],
+      "remaining": "No TileLang physics implementation."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/basis.rs",
+      "implementation": "ports/tilelang/shaders/utils/basis.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.collision.analytic_contacts3d"
+      ],
+      "symbols": [
+        "orthonormal_basis3"
+      ],
+      "remaining": "The complete 3D basis helper is used by box-face clipping."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/indices.rs",
+      "implementation": "ports/tilelang/shaders/utils/indices.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "BatchIndices ABI is derived from Rust. Active rigid-body/collider batch index calculations are inlined in mirrored entry points. Multibody-specific regions/accessors remain deferred; there is no separate Python slice wrapper."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/linalg.rs",
+      "implementation": "ports/tilelang/shaders/utils/linalg.py",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.dynamics3d"
+      ],
+      "symbols": [
+        "lu_solve_in_place"
+      ],
+      "remaining": "CUDA explicit-Coriolis 3D operation. Additional Rust paths, targets and full qualification remain open."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/mod.rs",
+      "implementation": "ports/tilelang/shaders/utils/__init__.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "Namespace/type reexports only; executable behavior is tracked in the adjacent mirrored modules. No independent kernel is required."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/prefix_sum.rs",
+      "implementation": "ports/tilelang/shaders/utils/prefix_sum.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.utils.prefix_sweep",
+        "rbd.utils.prefix_add",
+        "rbd.utils.prefix_scan",
+        "rbd.scheduling.adjacency_build3d",
+        "rbd.scheduling.bucket_build3d"
+      ],
+      "symbols": [
+        "gpu_prefix_sum_sweep",
+        "gpu_add_data_grp"
+      ],
+      "remaining": "Both entry points and ordered hierarchy covered for bounded non-overflowing counts; native production call sites and Ascend hardware qualification remain pending."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/radix_sort/init_batch_ids.rs",
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/init_batch_ids.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.utils.radix_init_batched"
+      ],
+      "symbols": [
+        "gpu_init_sort_batched"
+      ],
+      "remaining": "Shader algorithm ported; Rust-derived uniforms, backend placement and ordered launch adaptation are tested separately. Ascend execution remains unvalidated."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/radix_sort/init_indirect_dispatches.rs",
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/init_indirect_dispatches.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.utils.radix_dispatch"
+      ],
+      "symbols": [
+        "gpu_init_sort_dispatch"
+      ],
+      "remaining": "Shader algorithm ported; Rust-derived uniforms, backend placement and ordered launch adaptation are tested separately. Ascend execution remains unvalidated."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/radix_sort/mod.rs",
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/__init__.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "Namespace/type reexports only; executable behavior is tracked in the adjacent mirrored modules. No independent kernel is required."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/radix_sort/sort_count.rs",
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/sort_count.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.utils.radix_count",
+        "rbd.utils.radix_pass",
+        "rbd.utils.radix_sort"
+      ],
+      "symbols": [
+        "gpu_sort_count"
+      ],
+      "remaining": "Shader algorithm ported; Rust-derived uniforms, backend placement and ordered launch adaptation are tested separately. Ascend execution remains unvalidated."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/radix_sort/sort_reduce.rs",
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/sort_reduce.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.utils.radix_reduce",
+        "rbd.utils.radix_pass",
+        "rbd.utils.radix_sort"
+      ],
+      "symbols": [
+        "gpu_sort_reduce"
+      ],
+      "remaining": "Shader algorithm ported; Rust-derived uniforms, backend placement and ordered launch adaptation are tested separately. Ascend execution remains unvalidated."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/radix_sort/sort_scan.rs",
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/sort_scan.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.utils.radix_scan",
+        "rbd.utils.radix_pass",
+        "rbd.utils.radix_sort"
+      ],
+      "symbols": [
+        "gpu_sort_scan"
+      ],
+      "remaining": "Shader algorithm ported; Rust-derived uniforms, backend placement and ordered launch adaptation are tested separately. Ascend execution remains unvalidated."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/radix_sort/sort_scan_add.rs",
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/sort_scan_add.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.utils.radix_scan_add",
+        "rbd.utils.radix_pass",
+        "rbd.utils.radix_sort"
+      ],
+      "symbols": [
+        "gpu_sort_scan_add"
+      ],
+      "remaining": "Shader algorithm ported; Rust-derived uniforms, backend placement and ordered launch adaptation are tested separately. Ascend execution remains unvalidated."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/radix_sort/sort_scatter.rs",
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/sort_scatter.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.utils.radix_scatter",
+        "rbd.utils.radix_pass",
+        "rbd.utils.radix_sort"
+      ],
+      "symbols": [
+        "gpu_sort_scatter"
+      ],
+      "remaining": "Shader algorithm ported; Rust-derived uniforms, backend placement and ordered launch adaptation are tested separately. Ascend execution remains unvalidated."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/radix_sort/sorting.rs",
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/sorting.py",
+      "coverage": "complete",
+      "operations": [
+        "rbd.utils.radix_dispatch",
+        "rbd.utils.radix_init_batched",
+        "rbd.utils.radix_count",
+        "rbd.utils.radix_reduce",
+        "rbd.utils.radix_scan",
+        "rbd.utils.radix_scan_add",
+        "rbd.utils.radix_scatter",
+        "rbd.utils.radix_pass",
+        "rbd.utils.radix_sort"
+      ],
+      "symbols": [
+        "div_ceil",
+        "num_workgroups",
+        "extract_digit"
+      ],
+      "remaining": "Shader algorithm ported; Rust-derived uniforms, backend placement and ordered launch adaptation are tested separately. Ascend execution remains unvalidated."
+    },
+    {
+      "reference": "src_rbd_shaders/utils/slice.rs",
+      "implementation": "ports/tilelang/shaders/utils/slice.py",
+      "coverage": "unported",
+      "operations": [],
+      "symbols": [],
+      "remaining": "Rust slice/reference wrappers are represented by direct TileLang buffer access with native-derived offsets and explicit batch strides. Memory guards and indirect-index preconditions are tested at each operation boundary; no Python pointer-object API is claimed."
+    },
+    {
+      "reference": "src_rbd_shaders/tests/coloring_luby.rs",
+      "implementation": "ports/tilelang/shaders/tests/coloring_luby.py",
+      "coverage": "reference_test",
+      "operations": [],
+      "symbols": [],
+      "remaining": "Shared Rust reference regression included by the CPU oracle; no physics shader to port."
+    },
+    {
+      "reference": "src_rbd_shaders/tests/coloring_bounds.rs",
+      "implementation": "ports/tilelang/shaders/tests/coloring_bounds.py",
+      "coverage": "reference_test",
+      "operations": [],
+      "symbols": [],
+      "remaining": "Shared Rust bounded coloring regression included by the CPU oracle."
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "rbd.body",
+      "description": "Free-body force accumulation, mass properties and pose/velocity lifecycle",
+      "coverage": "complete",
+      "operations": [
+        "rbd.body.integrate_linearized3d",
+        "rbd.body.cleanup3d",
+        "rbd.body.init_bodies3d",
+        "rbd.body.init_increments3d",
+        "rbd.body.apply_increments3d",
+        "rbd.body.finalize3d",
+        "rbd.body.free_step3d",
+        "rbd.body.update_mprops3d",
+        "rbd.body.sync_collider_poses3d",
+        "rbd.body.coefficients3d"
+      ],
+      "remaining": "The resident runtime connects native body upload, world inertia, gravity, integration, finalization and live pose/velocity edits. Full current-source matrix qualification remains; unused Rust Force/Impulse convenience methods are not a separate Python object API."
+    },
+    {
+      "id": "rbd.contact.coulomb",
+      "description": "Complete 3D Coulomb contact preparation and solution",
+      "coverage": "complete",
+      "operations": [
+        "rbd.contact.coulomb.solve3d",
+        "rbd.contact.coulomb.effective_mass3d",
+        "rbd.contact.coulomb.warmstart3d",
+        "rbd.contact.coulomb.prepare3d",
+        "rbd.contact.coulomb.scale_impulses3d",
+        "rbd.contact.coulomb.gather_warmstart3d",
+        "rbd.contact.coulomb.hub_warmstart3d",
+        "rbd.contact.coulomb.colored_solve3d",
+        "rbd.contact.coulomb.colored_warmstart3d",
+        "rbd.contact.coulomb.colored_cached3d",
+        "rbd.contact.coulomb.colored_program3d",
+        "rbd.contact.coefficients3d",
+        "rbd.pipeline.general_restart3d",
+        "rbd.pipeline.joint_restart3d",
+        "rbd.contact.coulomb.boundary3d"
+      ],
+      "remaining": "Prepared colors, recycling, warmstart, biased/unbiased solve and caches are connected to the public runtime. Native fused/tail launches are intentionally represented by ordered colors; native schedule equivalence and full scene/restart evidence are required."
+    },
+    {
+      "id": "rbd.broadphase.brute_force",
+      "description": "Brute-force broad phase",
+      "coverage": "complete",
+      "operations": [
+        "rbd.broadphase.world_aabbs3d",
+        "rbd.broadphase.brute_pairs3d",
+        "rbd.broadphase.brute_pairs_serial3d",
+        "rbd.broadphase.pairs_program3d"
+      ],
+      "remaining": "All native brute-force entry points and composed fixture scenes are covered. The public portable backend uses LBVH; brute force remains a tested alternative kernel path, not a separate public runtime mode. Performance and Ascend execution are unqualified."
+    },
+    {
+      "id": "rbd.broadphase.lbvh",
+      "description": "LBVH construction, refit and traversal",
+      "coverage": "complete",
+      "operations": [
+        "rbd.broadphase.lbvh_domain3d",
+        "rbd.broadphase.lbvh_domain_merge3d",
+        "rbd.broadphase.lbvh_morton3d",
+        "rbd.broadphase.lbvh_build3d",
+        "rbd.broadphase.lbvh_escapes3d",
+        "rbd.broadphase.lbvh_leaves3d",
+        "rbd.broadphase.lbvh_refit_chunks3d",
+        "rbd.broadphase.lbvh_refit_frontier3d",
+        "rbd.broadphase.lbvh_pairs3d",
+        "rbd.broadphase.lbvh_refit_plan3d",
+        "rbd.broadphase.lbvh_reset3d",
+        "rbd.broadphase.flat_list_dispatch3d",
+        "rbd.broadphase.lbvh_program3d",
+        "rbd.pipeline.analytic_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_scene3d",
+        "rbd.pipeline.joint_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_restart3d",
+        "rbd.pipeline.joint_lbvh_restart3d",
+        "rbd.pipeline.analytic_frame_retry3d",
+        "rbd.pipeline.general_frame_retry3d",
+        "rbd.pipeline.joint_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "remaining": "All 3D LBVH stages connect native multi-collider uploads to resident build/refit/traversal and pre-commit pair capacity growth. Current full-matrix evidence and Ascend synchronization remain to be qualified."
+    },
+    {
+      "id": "rbd.collision.primitives",
+      "description": "Primitive shape bounds, support maps and contact generation",
+      "coverage": "complete",
+      "operations": [
+        "rbd.broadphase.world_aabbs3d",
+        "rbd.broadphase.pairs_program3d",
+        "rbd.collision.analytic_contacts3d",
+        "rbd.collision.reset_narrow3d",
+        "rbd.collision.contact_plan3d",
+        "rbd.pipeline.analytic_collision3d",
+        "rbd.query.segment_projection3d",
+        "rbd.query.triangle_projection3d",
+        "rbd.query.tetrahedron_projection3d",
+        "rbd.query.simplex_init3d",
+        "rbd.query.simplex_add3d",
+        "rbd.query.simplex_project3d",
+        "rbd.query.support_local3d",
+        "rbd.query.support_world3d",
+        "rbd.query.cso_support3d",
+        "rbd.query.gjk_closest3d",
+        "rbd.query.epa_closest3d",
+        "rbd.query.gjk_epa3d",
+        "rbd.query.support_face3d",
+        "rbd.query.polygonal_contacts3d",
+        "rbd.query.pfm_subshape3d",
+        "rbd.query.pfm_manifold3d",
+        "rbd.collision.deferred_pairs3d",
+        "rbd.collision.deferred_manifolds3d",
+        "rbd.collision.pfm_pair_keys3d",
+        "rbd.collision.pfm_subshape_keys3d",
+        "rbd.collision.pfm_permuted_keys3d",
+        "rbd.collision.reduce_contacts3d",
+        "rbd.pipeline.general_scene3d",
+        "rbd.pipeline.general_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_restart3d",
+        "rbd.pipeline.general_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "remaining": "Analytic contact generation and native Shape point-query wrappers are connected and independently checked. Final current-source qualification remains."
+    },
+    {
+      "id": "rbd.collision.convex",
+      "description": "GJK, EPA, SAT and polygonal contact manifolds",
+      "coverage": "complete",
+      "operations": [
+        "rbd.broadphase.world_aabbs3d",
+        "rbd.broadphase.pairs_program3d",
+        "rbd.collision.analytic_contacts3d",
+        "rbd.query.segment_projection3d",
+        "rbd.query.triangle_projection3d",
+        "rbd.query.tetrahedron_projection3d",
+        "rbd.query.simplex_init3d",
+        "rbd.query.simplex_add3d",
+        "rbd.query.simplex_project3d",
+        "rbd.query.support_local3d",
+        "rbd.query.support_world3d",
+        "rbd.query.cso_support3d",
+        "rbd.query.gjk_closest3d",
+        "rbd.query.epa_closest3d",
+        "rbd.query.gjk_epa3d",
+        "rbd.query.support_face3d",
+        "rbd.query.polygonal_contacts3d",
+        "rbd.query.pfm_subshape3d",
+        "rbd.query.pfm_manifold3d",
+        "rbd.collision.deferred_pairs3d",
+        "rbd.collision.deferred_manifolds3d",
+        "rbd.collision.pfm_pair_keys3d",
+        "rbd.collision.pfm_subshape_keys3d",
+        "rbd.collision.pfm_permuted_keys3d",
+        "rbd.collision.reduce_contacts3d",
+        "rbd.pipeline.general_scene3d",
+        "rbd.pipeline.general_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_restart3d",
+        "rbd.pipeline.general_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "remaining": "Native 3D support, GJK, EPA, SAT, secondary-witness clipping and general manifold scenes are implemented. Full-matrix current-source qualification remains; Ascend private-memory compilation and performance remain untested."
+    },
+    {
+      "id": "rbd.collision.composite",
+      "description": "Triangle meshes, polylines and composite traversal",
+      "coverage": "complete",
+      "operations": [
+        "rbd.broadphase.world_aabbs3d",
+        "rbd.broadphase.pairs_program3d",
+        "rbd.query.segment_projection3d",
+        "rbd.query.triangle_projection3d",
+        "rbd.query.tetrahedron_projection3d",
+        "rbd.query.simplex_init3d",
+        "rbd.query.simplex_add3d",
+        "rbd.query.simplex_project3d",
+        "rbd.query.support_local3d",
+        "rbd.query.support_world3d",
+        "rbd.query.cso_support3d",
+        "rbd.query.gjk_closest3d",
+        "rbd.query.epa_closest3d",
+        "rbd.query.gjk_epa3d",
+        "rbd.query.support_face3d",
+        "rbd.query.polygonal_contacts3d",
+        "rbd.query.pfm_subshape3d",
+        "rbd.query.pfm_manifold3d",
+        "rbd.collision.deferred_pairs3d",
+        "rbd.collision.deferred_manifolds3d",
+        "rbd.collision.pfm_pair_keys3d",
+        "rbd.collision.pfm_subshape_keys3d",
+        "rbd.collision.pfm_permuted_keys3d",
+        "rbd.collision.reduce_contacts3d",
+        "rbd.pipeline.general_scene3d",
+        "rbd.pipeline.general_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_restart3d",
+        "rbd.pipeline.general_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "remaining": "Mesh/polyline traversal, subshape conversion, sorting, reduction, point queries and pseudonormals are implemented. Public runtime retries both pair and deferred-work overflow before commit. Final current-source qualification remains."
+    },
+    {
+      "id": "rbd.queries",
+      "description": "Ray and point queries",
+      "coverage": "complete",
+      "operations": [
+        "rbd.query.mesh_projection3d",
+        "rbd.query.mesh_pseudo_normal3d",
+        "rbd.query.ray_point3d",
+        "rbd.query.shape_project_local3d",
+        "rbd.query.shape_project_local_boundary3d",
+        "rbd.query.shape_project_world3d",
+        "rbd.query.shape_project_world_boundary3d"
+      ],
+      "remaining": "Projection, support, mesh/ray and native Shape local/world solid/boundary wrappers have registered contracts. Native singular/default behavior stays explicit. Final current-source qualification remains."
+    },
+    {
+      "id": "rbd.contact.persistence",
+      "description": "Contact matching, recycling and impulse transfer",
+      "coverage": "complete",
+      "operations": [
+        "rbd.contact.init_links3d",
+        "rbd.contact.match_links3d",
+        "rbd.scheduling.seed_colors3d",
+        "rbd.contact.persistence3d",
+        "rbd.contact.coulomb.prepare3d",
+        "rbd.contact.twist.prepare3d"
+      ],
+      "remaining": "Matching, geometry reuse and model-specific impulse transfer are connected to live runtime, checkpoint continuation and model switching. Final native scene/restart matrix qualification remains."
+    },
+    {
+      "id": "rbd.scheduling.colors",
+      "description": "Coloring, buckets and production color dispatch",
+      "coverage": "complete",
+      "operations": [
+        "rbd.scheduling.seed_colors3d",
+        "rbd.scheduling.adjacency_count3d",
+        "rbd.scheduling.adjacency_scatter3d",
+        "rbd.scheduling.adjacency_build3d",
+        "rbd.scheduling.bucket_reset3d",
+        "rbd.scheduling.bucket_count3d",
+        "rbd.scheduling.bucket_scatter3d",
+        "rbd.scheduling.bucket_dispatch3d",
+        "rbd.scheduling.bucket_build3d",
+        "rbd.scheduling.luby_reset3d",
+        "rbd.scheduling.luby_step3d",
+        "rbd.scheduling.topo_reset3d",
+        "rbd.scheduling.topo_clear3d",
+        "rbd.scheduling.topo_completion3d",
+        "rbd.scheduling.topo_step3d",
+        "rbd.scheduling.topo_fix3d",
+        "rbd.scheduling.topo_finalize3d",
+        "rbd.scheduling.topo_bounded3d",
+        "rbd.contact.twist.colored_solve3d",
+        "rbd.contact.twist.colored_warmstart3d",
+        "rbd.contact.twist.colored_cached3d",
+        "rbd.contact.twist.colored_program3d",
+        "rbd.contact.twist.scale_impulses3d",
+        "rbd.contact.twist.gather_warmstart3d",
+        "rbd.contact.twist.hub_warmstart3d",
+        "rbd.scheduling.color_requirements3d"
+      ],
+      "remaining": "Adjacency, seeded Topo coloring, buckets and pre-commit palette/completion checks are connected. The runtime grows palette/round limits or returns an explicit capacity error. Native Luby primitives remain tested; the public backend selects deterministic Topo. Final qualification remains."
+    },
+    {
+      "id": "rbd.scheduling.hubs",
+      "description": "Mass splitting, hub gather and synchronization",
+      "coverage": "complete",
+      "operations": [
+        "rbd.contact.coulomb.hub_warmstart3d",
+        "rbd.contact.coulomb.gather_warmstart3d",
+        "rbd.scheduling.hub_assign3d",
+        "rbd.scheduling.hub_split3d",
+        "rbd.scheduling.hub_dispatch3d",
+        "rbd.scheduling.hub_scatter3d",
+        "rbd.scheduling.hub_average3d"
+      ],
+      "remaining": "Native hub allocation/splitting, warmstart, scatter and cooperative averaging are connected to resident frames and public capacity migration. One/two 33-contact plate comparisons are required; Ascend hardware synchronization remains untested."
+    },
+    {
+      "id": "rbd.constraints.joints",
+      "description": "Impulse joints and joint constraints",
+      "coverage": "complete",
+      "operations": [
+        "rbd.joint.motor_params3d",
+        "rbd.joint.init3d",
+        "rbd.joint.update3d",
+        "rbd.joint.orthogonalize3d",
+        "rbd.joint.solve3d",
+        "rbd.joint.program3d",
+        "rbd.pipeline.joint_scene3d",
+        "rbd.pipeline.general_restart3d",
+        "rbd.pipeline.joint_restart3d",
+        "rbd.pipeline.joint_lbvh_scene3d",
+        "rbd.pipeline.joint_lbvh_restart3d",
+        "rbd.pipeline.joint_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "remaining": "Ordinary joint motors, limits, preparation and colored iterations connect native arbitrary scene upload to resident stepping, configuration and scene reconstruction. Native coupled-axis restrictions remain unchanged. Final current-source qualification remains."
+    },
+    {
+      "id": "rbd.constraints.multibody",
+      "description": "Multibody dynamics, constraints, sensors and reset",
+      "coverage": "partial",
+      "operations": [
+        "rbd.multibody.kinematics3d",
+        "rbd.multibody.dynamics3d"
+      ],
+      "remaining": "3D articulated kinematics, explicit forward dynamics, joint rows and contact solving. Mixed free bodies, implicit Coriolis, loop joints, sensors and 2D remain open.",
+      "required_for_completion": true
+    },
+    {
+      "id": "rbd.contact.twist",
+      "description": "Twist-friction model",
+      "coverage": "complete",
+      "operations": [
+        "rbd.contact.twist.effective_mass3d",
+        "rbd.contact.twist.warmstart3d",
+        "rbd.contact.twist.solve3d",
+        "rbd.contact.twist.scale3d",
+        "rbd.contact.twist.prepare3d",
+        "rbd.contact.twist.colored_solve3d",
+        "rbd.contact.twist.colored_warmstart3d",
+        "rbd.contact.twist.colored_cached3d",
+        "rbd.contact.twist.colored_program3d",
+        "rbd.contact.twist.scale_impulses3d",
+        "rbd.contact.twist.gather_warmstart3d",
+        "rbd.contact.twist.hub_warmstart3d"
+      ],
+      "remaining": "Compact twist arithmetic, preparation, caches, color/hub scheduling and public model switching are connected. Required native full scenes and identical-state restarts cover contact-sensitive fields. Final current-source qualification remains."
+    },
+    {
+      "id": "rbd.utils",
+      "description": "Scan, reduction, sorting and compaction",
+      "coverage": "complete",
+      "operations": [
+        "rbd.utils.prefix_sweep",
+        "rbd.utils.prefix_add",
+        "rbd.utils.prefix_scan",
+        "rbd.utils.radix_dispatch",
+        "rbd.utils.radix_init_batched",
+        "rbd.utils.radix_count",
+        "rbd.utils.radix_reduce",
+        "rbd.utils.radix_scan",
+        "rbd.utils.radix_scan_add",
+        "rbd.utils.radix_scatter",
+        "rbd.utils.radix_pass",
+        "rbd.utils.radix_sort"
+      ],
+      "remaining": "Native prefix hierarchy and radix stages/sorts are ported. Typed layouts, batch indexing and slice access lower to derived offsets and direct buffer operations. Matrix utilities used only by articulated multibodies stay deferred. Final current-source qualification remains."
+    },
+    {
+      "id": "rbd.determinism",
+      "description": "Canonical ordering and deterministic schedules",
+      "coverage": "complete",
+      "operations": [
+        "rbd.scheduling.stabilize_body_constraint_ids",
+        "rbd.scheduling.contact_keys3d",
+        "rbd.scheduling.permute_contacts3d",
+        "rbd.scheduling.canonical_contacts3d",
+        "rbd.pipeline.analytic_scene3d",
+        "rbd.pipeline.joint_scene3d",
+        "rbd.pipeline.general_scene3d",
+        "rbd.pipeline.analytic_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_scene3d",
+        "rbd.pipeline.joint_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_restart3d",
+        "rbd.pipeline.joint_lbvh_restart3d",
+        "rbd.pipeline.analytic_frame_retry3d",
+        "rbd.pipeline.general_frame_retry3d",
+        "rbd.pipeline.joint_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "remaining": "Canonical contacts, stable adjacency, deterministic bounded Topo with completion feedback and ordered color dependencies connect to the public runtime. Exact IDs/guards remain mandatory; nondeterministic hub allocation is validated by semantic ownership. Floating point is tolerance-based. Final current-source qualification remains."
+    },
+    {
+      "id": "rbd.pipeline",
+      "description": "Public API, production scene stepping and runtime integration",
+      "coverage": "complete",
+      "operations": [
+        "rbd.pipeline.tgs_frame3d",
+        "rbd.pipeline.analytic_collision3d",
+        "rbd.pipeline.analytic_scene3d",
+        "rbd.pipeline.joint_scene3d",
+        "rbd.pipeline.general_scene3d",
+        "rbd.pipeline.general_restart3d",
+        "rbd.pipeline.joint_restart3d",
+        "rbd.pipeline.analytic_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_scene3d",
+        "rbd.pipeline.joint_lbvh_scene3d",
+        "rbd.pipeline.general_lbvh_restart3d",
+        "rbd.pipeline.joint_lbvh_restart3d",
+        "rbd.pipeline.analytic_frame_retry3d",
+        "rbd.pipeline.general_frame_retry3d",
+        "rbd.pipeline.joint_frame_retry3d",
+        "rbd.pipeline.runtime_scene3d",
+        "rbd.pipeline.runtime_twist_scene3d",
+        "rbd.pipeline.runtime_twist_restart3d"
+      ],
+      "remaining": "Rust-owned backend selection, native scene upload, resident stepping, lazy capacity/color growth, live controls, model switching, checkpoints and scene reconstruction are implemented. Full current-source matrix and offline handoff qualification remain. Ascend execution adapter/toolkit testing awaits hardware."
+    },
+    {
+      "id": "rbd.dim2",
+      "description": "2D rigid bodies",
+      "coverage": "unported",
+      "operations": [],
+      "remaining": "Deferred; initial target is 3D.",
+      "required_for_completion": false,
+      "scope_reason": "Explicitly deferred by the user: initial port is 3D rigid bodies without articulated multibodies."
+    },
+    {
+      "id": "rbd.render",
+      "description": "Render preparation",
+      "coverage": "complete",
+      "operations": [
+        "rbd.render.prepare3d"
+      ],
+      "remaining": "Direct 3D instance preparation is ported; final target qualification remains source-bound. No Ascend renderer interoperability is claimed."
+    },
+    {
+      "id": "rbd.query.mesh_ray",
+      "description": "Mesh point queries and ray point evaluation",
+      "coverage": "complete",
+      "operations": [
+        "rbd.query.mesh_projection3d",
+        "rbd.query.mesh_pseudo_normal3d",
+        "rbd.query.ray_point3d"
+      ],
+      "remaining": "Source-bound qualification required; Ascend execution unavailable."
+    }
+  ]
+}

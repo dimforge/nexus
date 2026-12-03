@@ -188,8 +188,7 @@ fn optimized_iterations_match_original_point_order() {
                         c.solver_body_a = 0;
                         c.solver_body_b = 1;
                         c.limit = 0.6;
-                        for k in 0..len {
-                            let p = &mut c.points[k];
+                        for (k, p) in c.points[..len].iter_mut().enumerate() {
                             p.r_a = Vector::splat(0.1 * (k + 1) as f32);
                             p.r_b = -p.r_a;
                             p.local_pt_a = p.r_a;

@@ -16,6 +16,7 @@ mod rbd_joints3;
 mod rbd_keva3;
 mod rbd_many_pyramids3;
 mod rbd_many_pyramids_batch3;
+mod rbd_tilelang_comparison3;
 // The robot loaders read URDF/MJCF assets from the filesystem, so they are
 // native-only.
 #[cfg(not(target_arch = "wasm32"))]
@@ -84,6 +85,7 @@ macro_rules! demos {
 }
 
 demos! {
+    "TileLang comparison" => Rbd : rbd_tilelang_comparison3,
     "Balls" => Rbd : rbd_balls3,
     "Boxes" => Rbd : rbd_boxes3,
     "Boxes & balls" => Rbd : rbd_boxes_and_balls3,
@@ -121,6 +123,9 @@ demos! {
 struct CliOptions {
     example: Option<String>,
     list: bool,
+    tilelang: Option<String>,
+    compare: bool,
+    reference_view: bool,
     cpu: bool,
     cuda: bool,
     compute_graphs: bool,
@@ -136,6 +141,9 @@ fn parse_command_line() -> CliOptions {
     let mut opts = CliOptions {
         example: None,
         list: false,
+        tilelang: None,
+        compare: false,
+        reference_view: false,
         cpu: false,
         cuda: false,
         compute_graphs: false,
@@ -150,6 +158,17 @@ fn parse_command_line() -> CliOptions {
         match arg.as_str() {
             "--example" => opts.example = args.next(),
             "--list" => opts.list = true,
+            "--tilelang" => {
+                opts.tilelang = Some(
+                    args.next()
+                        .expect("--tilelang requires c, metal, cuda or ascend"),
+                )
+            }
+            "--compare" => opts.compare = true,
+            "--reference-view" => {
+                opts.compare = true;
+                opts.reference_view = true;
+            }
             "--cpu" => opts.cpu = true,
             "--cuda" => opts.cuda = true,
             "--compute-graphs" => opts.compute_graphs = true,
@@ -172,6 +191,32 @@ fn parse_command_line() -> CliOptions {
 pub async fn main() {
     env_logger::init();
     let opts = parse_command_line();
+    #[cfg(target_os = "windows")]
+    if opts.headless {
+        // kiss3d caches GPU resources in thread locals. A joined render thread
+        // drops them while the Vulkan driver is still active on Windows.
+        std::thread::spawn(move || pollster::block_on(run_testbed(opts)))
+            .join()
+            .unwrap();
+        return;
+    }
+    run_testbed(opts).await;
+}
+
+async fn run_testbed(opts: CliOptions) {
+    if let Some(target) = &opts.tilelang {
+        if !matches!(target.as_str(), "c" | "metal" | "cuda" | "ascend") {
+            panic!("--tilelang expects c, metal, cuda or ascend");
+        }
+        if !cfg!(all(feature = "tilelang", not(target_arch = "wasm32"))) {
+            panic!("Rebuild with --features tilelang on a native target");
+        }
+        if target == "metal" && !cfg!(feature = "metal") {
+            panic!("Rebuild with --features tilelang,metal");
+        }
+    } else if opts.compare {
+        panic!("--compare/--reference-view require --tilelang c, metal, cuda or ascend");
+    }
     let demos = demo_list();
 
     if opts.list {
@@ -220,6 +265,20 @@ pub async fn main() {
     if opts.metal {
         viewer = viewer.with_backend(nexus_viewer3d::BackendType::Metal);
     }
+    #[cfg(all(feature = "tilelang", not(target_arch = "wasm32")))]
+    if let Some(target) = &opts.tilelang {
+        let backend = match target.as_str() {
+            "c" => BackendType::TileLangC,
+            "cuda" => BackendType::TileLangCuda,
+            "ascend" => BackendType::TileLangAscend,
+            #[cfg(feature = "metal")]
+            "metal" => BackendType::TileLangMetal,
+            _ => unreachable!(),
+        };
+        viewer = viewer
+            .with_backend(backend)
+            .with_tilelang_comparison(opts.compare, opts.reference_view);
+    }
     if opts.run {
         viewer = viewer.with_running();
     }
@@ -252,19 +311,49 @@ pub async fn main() {
         let backend_type = viewer.backend_type();
         if compiled_backend != Some(backend_type) {
             pipeline = NexusPipeline::default();
-            if backend_type != BackendType::Cpu {
-                viewer.show_compile_banner().await;
+            #[cfg(all(feature = "tilelang", not(target_arch = "wasm32")))]
+            viewer.set_tilelang_presentation(None);
+            #[cfg(all(feature = "tilelang", not(target_arch = "wasm32")))]
+            if backend_type.is_tilelang() {
+                let (driver, presentation) = nexus_viewer3d::tilelang::TileLangPipeline::new(
+                    backend_type,
+                    opts.snapshot.is_some(),
+                )
+                .expect("selected TileLang backend");
+                pipeline.simulation_driver = Some(Box::new(driver));
+                viewer.set_tilelang_presentation(Some(presentation));
             }
-            if let Err(err) = pipeline.preload_pipelines(viewer.backend(), NexusPipelineMask::all())
-            {
-                eprintln!("Failed to preload GPU pipelines: {err:?}");
+            if !backend_type.is_tilelang() {
+                if backend_type != BackendType::Cpu {
+                    viewer.show_compile_banner().await;
+                }
+                if let Err(err) =
+                    pipeline.preload_pipelines(viewer.backend(), NexusPipelineMask::all())
+                {
+                    eprintln!("Failed to preload GPU pipelines: {err:?}");
+                }
             }
             compiled_backend = Some(backend_type);
         }
 
+        // The application starts a fresh simulation; the viewer only clears
+        // presentation resources. Solver code can be reused across demos.
+        #[cfg(all(feature = "tilelang", not(target_arch = "wasm32")))]
+        if let Some(driver) = pipeline.simulation_driver.as_mut() {
+            driver.reset();
+        }
         let sel = viewer.selected_demo();
         let demo_backend = viewer.backend().clone();
         dispatch(&demos[sel].0, &mut viewer, &mut pipeline).await;
+        #[cfg(all(feature = "tilelang", not(target_arch = "wasm32")))]
+        {
+            if opts.snapshot.is_some() && viewer.tilelang_error().is_some() {
+                std::process::exit(1);
+            }
+            if viewer.backend_type().is_tilelang() {
+                println!("TileLang testbed result: {:?}", viewer.tilelang_status());
+            }
+        }
         // The demo's state is dropped: let its backend release that memory. CUDA frees
         // asynchronously and only hands the memory back on a synchronization, which never
         // comes once the UI switched to another backend.

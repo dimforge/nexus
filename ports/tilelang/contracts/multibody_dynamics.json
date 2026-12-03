@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "feature": "rbd.multibody.dynamics3d",
+  "scope": "3D explicit-Coriolis forward dynamics and a motor, limit and contact PGS substep on reduced coordinates.",
+  "comparison": "multibody_webgpu_capture",
+  "required_cases": ["motor-chain-3"],
+  "inputs": ["Infos", "Statics", "Workspace", "Poses", "Dofs", "Dt", "BatchIds", "Gravity", "Couplings", "Softness", "Delay", "ContactRows", "FreeVel"],
+  "outputs": ["Workspace", "Poses", "Dofs", "Jacobians", "Matrices", "Accelerations", "Pivots", "Rows", "Columns", "Delay", "ContactRows", "ContactColumns", "FreeVel"],
+  "atol": 0.000003,
+  "frame_tolerances": {"translation_m": 0.0001, "orientation_rad": 0.001, "generalized_velocity": 0.005},
+  "rtol": 0.00002,
+  "absolute_tolerances": {"Accelerations": 0.0003, "Matrices": 0.00002, "Columns": 0.00002, "ContactColumns": 0.00002},
+  "tolerance_reason": "f32 force projection and the inverse mass solve amplify cancellation. Check each active joint response against its independently reconstructed P LU system in f64.",
+  "invariants": ["Exact pivots, joint kinds, integer fields, actuator ticks and untouched words.", "Each motor response has normalized backward error below eight f32 epsilons."],
+  "outside_scope": ["2D, implicit Coriolis, loop-closing impulse joints, contact sensors, other accelerator backends and long trajectory equivalence."],
+  "known_gaps": []
+}

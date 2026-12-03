@@ -1,0 +1,203 @@
+[package]
+name = "nexus-tilelang-reference"
+version = "0.1.0"
+edition = "2024"
+publish = false
+default-run = "nexus-tilelang-reference"
+
+[features]
+default = ["dim3"]
+dim3 = []
+
+# Isolated host-only oracle: no cargo-gpu, Python or accelerator is needed.
+[workspace]
+
+[dependencies]
+nexus_rbd_shaders3d = { path = "../../../crates/nexus_rbd_shaders3d", default-features = false, features = ["dim3", "cpu"] }
+khal = { version = "0.4", default-features = false, features = ["cpu", "derive"] }
+khal-std = { version = "0.4", features = ["cpu"] }
+bytemuck = "1"
+serde_json = "1"
+glamx = { version = "0.3", default-features = false, features = ["nostd-libm", "bytemuck"] }
+
+[patch.crates-io]
+khal = { git = "https://github.com/dimforge/khal", tag = "v0.4.0" }
+khal-derive = { git = "https://github.com/dimforge/khal", tag = "v0.4.0" }
+khal-std = { git = "https://github.com/dimforge/khal", tag = "v0.4.0" }
+vortx-shaders = { git = "https://github.com/dimforge/vortx", tag = "v0.5.0" }
+
+[[bin]]
+name = "operations"
+path = "src/operations.rs"
+
+[[bin]]
+name = "primitives"
+path = "src/primitives.rs"
+
+[[bin]]
+name = "bodies"
+path = "src/bodies.rs"
+
+[[bin]]
+name = "poses"
+path = "src/poses.rs"
+
+[[bin]]
+name = "contacts"
+path = "src/contacts.rs"
+
+[[bin]]
+name = "links"
+path = "src/links.rs"
+
+[[bin]]
+name = "warmstarts"
+path = "src/warmstarts.rs"
+
+[[bin]]
+name = "cpu-dispatch-check"
+path = "src/cpu_dispatch_check.rs"
+
+[[bin]]
+name = "hubs"
+path = "src/hubs.rs"
+
+[[bin]]
+name = "scans"
+path = "src/scans.rs"
+
+[[bin]]
+name = "graphs"
+path = "src/graphs.rs"
+
+[[bin]]
+name = "buckets"
+path = "src/buckets.rs"
+
+[[bin]]
+name = "colorings"
+path = "src/colorings.rs"
+
+[[bin]]
+name = "colored"
+path = "src/colored.rs"
+
+[[bin]]
+name = "coefficients"
+path = "src/coefficients.rs"
+
+[[bin]]
+name = "tgs"
+path = "src/tgs.rs"
+
+[[bin]]
+name = "broadphase"
+path = "src/broadphase.rs"
+
+[[bin]]
+name = "narrow"
+path = "src/narrow.rs"
+
+[[bin]]
+name = "contact_plans"
+path = "src/contact_plans.rs"
+
+[[bin]]
+name = "collision"
+path = "src/collision.rs"
+
+[[bin]]
+name = "radix"
+path = "src/radix.rs"
+
+[[bin]]
+name = "canonical"
+path = "src/canonical.rs"
+
+[[bin]]
+name = "scenes"
+path = "src/scenes.rs"
+
+[[bin]]
+name = "joints"
+path = "src/joints.rs"
+
+[[bin]]
+name="joint-scenes"
+path="src/joint_scenes.rs"
+
+[[bin]]
+name = "geometry"
+path = "src/geometry.rs"
+
+[[bin]]
+name = "deferred"
+path = "src/deferred.rs"
+
+[[bin]]
+name = "general-scenes"
+path = "src/general_scenes.rs"
+
+[[bin]]
+name = "lbvh"
+path = "src/lbvh.rs"
+
+[[bin]]
+name="scene-restarts"
+path="src/scene_restarts.rs"
+
+[[bin]]
+name = "boundary"
+path = "src/boundary.rs"
+
+[[bin]]
+name = "lbvh-scenes"
+path = "src/lbvh_scenes.rs"
+
+[[bin]]
+name = "frame-scenes"
+path = "src/frame_scenes.rs"
+
+[[bin]]
+name = "runtime-scenes"
+path = "src/runtime_scenes.rs"
+
+[[bin]]
+name = "twist"
+path = "src/twist.rs"
+
+[[bin]]
+name = "twist-contacts"
+path = "src/twist_contacts.rs"
+
+[[bin]]
+name = "twist-colored"
+path = "src/twist_colored.rs"
+
+[[bin]]
+name = "twist-warmstarts"
+path = "src/twist_warmstarts.rs"
+
+[[bin]]
+name = "render"
+path = "src/render.rs"
+
+[[bin]]
+name = "point-queries"
+path = "src/point_queries.rs"
+
+[[bin]]
+name = "shape-queries"
+path = "src/shape_queries.rs"
+
+[[bin]]
+name = "color-requirements"
+path = "src/color_requirements.rs"
+
+[[bin]]
+name = "schedule-variants"
+path = "src/schedule_variants.rs"
+
+[[bin]]
+name = "multibody"
+path = "src/multibody.rs"

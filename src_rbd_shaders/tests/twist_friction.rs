@@ -249,8 +249,8 @@ fn twist_constraints_recycle_or_partially_transfer_previous_contacts() {
     };
     manifold.contact.len = 4;
     manifold.contact.normal_a = -Vec3::Y;
-    for k in 0..4 {
-        manifold.contact.points_a[k].pt = Vec3::new((k % 2) as f32, 0.0, (k / 2) as f32);
+    for (k, point) in manifold.contact.points_a[..4].iter_mut().enumerate() {
+        point.pt = Vec3::new((k % 2) as f32, 0.0, (k / 2) as f32);
     }
     let mut old = TwistConstraint::default();
     old.init_contact(
@@ -260,8 +260,8 @@ fn twist_constraints_recycle_or_partially_transfer_previous_contacts() {
         &Slice(&poses, 0),
         &Slice(&velocities, 0),
     );
-    for k in 0..4 {
-        old.points[k].normal_impulse = (k + 1) as f32;
+    for (k, point) in old.points.iter_mut().enumerate() {
+        point.normal_impulse = (k + 1) as f32;
     }
     old.friction.tangent_impulse = Vec2::new(0.4, 0.2);
     old.friction.twist_impulse = 0.3;

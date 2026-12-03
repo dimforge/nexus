@@ -1,0 +1,2499 @@
+{
+  "schema": 1,
+  "reference_scope": [
+    "src_rbd/**/*.rs",
+    "src_rbd_shaders/**/*.rs",
+    "crates/nexus_rbd*/Cargo.toml",
+    "crates/nexus_rbd*/build.rs",
+    "Cargo.toml"
+  ],
+  "implementation_scope": [
+    "src/pipeline.rs",
+    "src_viewer/tilelang.rs",
+    "src_viewer/tilelang_tests.rs",
+    "crates/nexus3d/Cargo.toml",
+    "crates/nexus2d/Cargo.toml",
+    "crates/nexus_viewer3d/Cargo.toml",
+    "ports/tilelang/*.py",
+    "ports/tilelang/tests/*.py",
+    "ports/tilelang/contract.json",
+    "ports/tilelang/parity.json",
+    "ports/tilelang/requirements.txt",
+    "ports/tilelang/reference/Cargo.toml",
+    "ports/tilelang/reference/Cargo.lock",
+    "ports/tilelang/reference/src/*.rs",
+    ".github/workflows/tilelang.yml",
+    "ports/tilelang/reference/rust-toolchain.toml",
+    "ports/tilelang/AGENTS.md",
+    "ports/AGENTS.md",
+    "ports/tilelang/native/src/**/*.rs",
+    "ports/tilelang/native/Cargo.toml",
+    "ports/tilelang/native/Cargo.lock",
+    "ports/tilelang/native/rust-toolchain.toml",
+    "ports/tilelang/compiler.lock.json",
+    "ports/tilelang/contracts/*.json",
+    "ports/tilelang/shaders/**/*.py",
+    "ports/tilelang/inventory.json",
+    "ports/tilelang/BACKENDS.md",
+    "ports/tilelang/session.schema.json",
+    "ports/tilelang/README.md",
+    "ports/tilelang/reference/build.rs",
+    "ports/tilelang/reference/noalias_probe.rs",
+    "ports/tilelang/SCENE_NUMERICS.md",
+    "ports/tilelang/BOUNDARY_NUMERICS.md",
+    "ports/tilelang/RUNTIME.md",
+    "ports/tilelang/native/build.rs",
+    "ports/tilelang/native/tests/*.rs",
+    "ports/tilelang/compiler_cuda_codegen.patch"
+  ],
+  "features": [
+    {
+      "id": "rbd.contact.coulomb.solve3d",
+      "coverage": "pilot: prepared tiles, one conflict-free color; see contract.json for exclusions",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/solver_utils.rs::ContactSolverData::solve_points",
+        "src_rbd_shaders/dynamics/solver_utils.rs::maybe_inv",
+        "src_rbd_shaders/dynamics/solver_utils.rs::cap_magnitude",
+        "src_rbd_shaders/dynamics/constraint.rs::SymInertia::mul",
+        "src_rbd_shaders/dynamics/coulomb_tiles.rs::CoulombTile"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/solver_utils.py::solve_points",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contract.json",
+      "test_command": "python ports/tilelang/replay.py --target c",
+      "operation": "solve"
+    },
+    {
+      "id": "rbd.contact.coulomb.effective_mass3d",
+      "coverage": "Compute normal and tangent effective masses from existing contact headers and lever arms; no contact generation or recycling",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/constraint.rs::TwoBodyConstraint::compute_effective_masses"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/constraint.py::compute_effective_masses",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/effective_mass.json",
+      "test_command": "python ports/tilelang/replay.py --operation effective_mass --target c",
+      "operation": "effective_mass"
+    },
+    {
+      "id": "rbd.contact.coulomb.warmstart3d",
+      "coverage": "Apply existing point impulses to one conflict-free color; no cached gather, scaling, or shared static slots",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/solver_utils.rs::TwoBodyConstraint::warmstart_constraint"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/solver_utils.py::warmstart_constraint",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/warmstart.json",
+      "test_command": "python ports/tilelang/replay.py --operation warmstart --target c",
+      "operation": "warmstart"
+    },
+    {
+      "id": "rbd.body.integrate_linearized3d",
+      "coverage": "Clamp velocities and integrate COM-centered solver poses; no force accumulation or scene orchestration",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/solver.rs::gpu_integrate_linearized"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/solver.py::gpu_integrate_linearized",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/integrate.json",
+      "test_command": "python ports/tilelang/replay.py --operation integrate --target c",
+      "operation": "integrate"
+    },
+    {
+      "id": "rbd.scheduling.stabilize_body_constraint_ids",
+      "operation": "stabilize",
+      "runner": "primitives.py",
+      "coverage": "Exact per-body deterministic constraint-ID sort; key generation, radix sorting and manifold permutation have separate registered contracts",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_stabilize_body_constraint_ids"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/canonical_order.py::gpu_stabilize_body_constraint_ids",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/stabilize.json",
+      "test_command": "python ports/tilelang/primitives.py --target c"
+    },
+    {
+      "id": "rbd.body.cleanup3d",
+      "operation": "cleanup",
+      "runner": "body_replay.py",
+      "coverage": "Reset constraint/hub counters and initialize solver velocities over the full slot capacity",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_cleanup"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/solver.py::gpu_solver_cleanup",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/cleanup.json",
+      "test_command": "python ports/tilelang/body_replay.py --operation cleanup --target c"
+    },
+    {
+      "id": "rbd.body.init_bodies3d",
+      "operation": "init_bodies",
+      "runner": "body_replay.py",
+      "coverage": "Convert body-origin poses to COM-centered solver poses",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/solver.rs::gpu_init_solver_bodies"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/solver.py::gpu_init_solver_bodies",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/init_bodies.json",
+      "test_command": "python ports/tilelang/body_replay.py --operation init_bodies --target c"
+    },
+    {
+      "id": "rbd.body.init_increments3d",
+      "operation": "init_increments",
+      "runner": "body_replay.py",
+      "coverage": "Initialize gravity increments with the Rust whole-vector static-body predicate",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/solver.rs::gpu_init_solver_vels_inc"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/solver.py::gpu_init_solver_vels_inc",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/init_increments.json",
+      "test_command": "python ports/tilelang/body_replay.py --operation init_increments --target c"
+    },
+    {
+      "id": "rbd.body.apply_increments3d",
+      "operation": "apply_increments",
+      "runner": "body_replay.py",
+      "coverage": "Apply linear and angular velocity increments",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/solver.rs::gpu_apply_solver_vels_inc"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/solver.py::gpu_apply_solver_vels_inc",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/apply_increments.json",
+      "test_command": "python ports/tilelang/body_replay.py --operation apply_increments --target c"
+    },
+    {
+      "id": "rbd.body.finalize3d",
+      "operation": "finalize",
+      "runner": "body_replay.py",
+      "coverage": "Copy back solver velocities and convert COM-centered poses to body-origin poses",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/solver.py::gpu_solver_finalize",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/finalize.json",
+      "test_command": "python ports/tilelang/body_replay.py --operation finalize --target c"
+    },
+    {
+      "id": "rbd.body.free_step3d",
+      "operation": "free_step",
+      "runner": "body_replay.py",
+      "coverage": "Repeated no-contact body steps composed from the mirrored entry points; per-body fusion is valid only without inter-body dependencies",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_cleanup",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_init_solver_bodies",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_init_solver_vels_inc",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_apply_solver_vels_inc",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_integrate_linearized"
+      ],
+      "implementation": "ports/tilelang/body_kernels.py::make_kernel",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/free_step.json",
+      "test_command": "python ports/tilelang/body_replay.py --operation free_step --target c"
+    },
+    {
+      "id": "rbd.body.update_mprops3d",
+      "operation": "update_mprops",
+      "runner": "body_replay.py",
+      "coverage": "Update world inverse inertia, inverse mass and COM from local mass properties and body poses",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/mprops_update.rs::gpu_update_mprops",
+        "src_rbd_shaders/dynamics/body.rs::LocalMassProperties::to_world"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/mprops_update.py::gpu_update_mprops",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/update_mprops.json",
+      "test_command": "python ports/tilelang/body_replay.py --operation update_mprops --target c"
+    },
+    {
+      "id": "rbd.body.sync_collider_poses3d",
+      "operation": "sync_colliders",
+      "runner": "pose_replay.py",
+      "coverage": "Propagate body world poses through indexed body-local collider transforms",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/mprops_update.rs::gpu_sync_collider_poses"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/mprops_update.py::gpu_sync_collider_poses",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/sync_colliders.json",
+      "test_command": "python ports/tilelang/pose_replay.py --target c"
+    },
+    {
+      "id": "rbd.contact.coulomb.prepare3d",
+      "operation": "prepare",
+      "runner": "contact_replay.py",
+      "coverage": "Full 3D Coulomb gpu_prepare_constraints with fresh and recycled points, nearest cached impulse transfer, scaled masses and body-tagged warmstart cache",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::transfer_contact_impulses",
+        "src_rbd_shaders/dynamics/solver_utils.rs::IndexedManifold::contact_to_constraint_header",
+        "src_rbd_shaders/dynamics/solver_utils.rs::IndexedManifold::contact_to_constraint_points",
+        "src_rbd_shaders/dynamics/solver_utils.rs::TwoBodyConstraint::recycle_from",
+        "src_rbd_shaders/dynamics/coulomb_tiles.rs::constraint_warmstart"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_prepare_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/prepare.json",
+      "test_command": "python ports/tilelang/contact_replay.py --target c"
+    },
+    {
+      "id": "rbd.contact.init_links3d",
+      "operation": "init_links",
+      "runner": "link_replay.py",
+      "coverage": "Initialize native links and exclude multibody-owned contacts",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_init_contact_links"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/contact_links.py::gpu_init_contact_links",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/init_links.json",
+      "test_command": "python ports/tilelang/link_replay.py --operation init_links --target c"
+    },
+    {
+      "id": "rbd.contact.match_links3d",
+      "operation": "match_links",
+      "runner": "link_replay.py",
+      "coverage": "Match previous body/collider/subshape identities, decide recycling and update state halves",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/contact_links.py::gpu_match_contact_links",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/match_links.json",
+      "test_command": "python ports/tilelang/link_replay.py --operation match_links --target c"
+    },
+    {
+      "id": "rbd.scheduling.seed_colors3d",
+      "operation": "seed_colors",
+      "runner": "link_replay.py",
+      "coverage": "Seed valid previous colors for active matched links",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_seed_colors_from_warmstart"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/contact_links.py::gpu_seed_colors_from_warmstart",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/seed_colors.json",
+      "test_command": "python ports/tilelang/link_replay.py --operation seed_colors --target c"
+    },
+    {
+      "id": "rbd.contact.persistence3d",
+      "operation": "contact_persistence",
+      "runner": "link_replay.py",
+      "coverage": "Compose init, match and seed per contact against immutable previous-frame topology and states",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_init_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_seed_colors_from_warmstart"
+      ],
+      "implementation": "ports/tilelang/link_kernels.py::make_kernel",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/contact_persistence.json",
+      "test_command": "python ports/tilelang/link_replay.py --operation contact_persistence --target c"
+    },
+    {
+      "id": "rbd.contact.coulomb.scale_impulses3d",
+      "operation": "scale_impulses",
+      "runner": "warmstart_replay.py",
+      "coverage": "Scale active Coulomb point impulses and refresh tagged warmstart caches for the runtime bucket total",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_scale_constraint_impulses",
+        "src_rbd_shaders/dynamics/solver_utils.rs::TwoBodyConstraint::scale_impulses",
+        "src_rbd_shaders/dynamics/coulomb_tiles.rs::constraint_warmstart",
+        "src_rbd_shaders/dynamics/coulomb_tiles.rs::CoulombTile::write_constraint"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_scale_constraint_impulses",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/scale_impulses.json",
+      "test_command": "python ports/tilelang/warmstart_replay.py --operation scale_impulses --target c"
+    },
+    {
+      "id": "rbd.contact.coulomb.gather_warmstart3d",
+      "operation": "gather_warmstart",
+      "runner": "warmstart_replay.py",
+      "coverage": "Gather cached deltas per ordinary body in adjacency-list order, skipping split hubs",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_gather_warmstart_velocities"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_gather_warmstart_velocities",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/gather_warmstart.json",
+      "test_command": "python ports/tilelang/warmstart_replay.py --operation gather_warmstart --target c"
+    },
+    {
+      "id": "rbd.contact.coulomb.hub_warmstart3d",
+      "operation": "hub_warmstart",
+      "runner": "warmstart_replay.py",
+      "coverage": "Recompute and apply each live split velocity slot's warmstart from its constraint",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_hub_warmstart_constraints",
+        "src_rbd_shaders/dynamics/coulomb_tiles.rs::tile_warmstart"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_hub_warmstart_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/hub_warmstart.json",
+      "test_command": "python ports/tilelang/warmstart_replay.py --operation hub_warmstart --target c"
+    },
+    {
+      "id": "rbd.scheduling.hub_assign3d",
+      "operation": "hub_assign",
+      "runner": "hub_replay.py",
+      "coverage": "Allocate split bodies and private velocity ranges with capacity-bounded atomic reservations; isolated stage, not a full solver schedule",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_assign"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/mass_splitting.py::gpu_hub_assign",
+      "dependency_policy": "Conservative: all watched Rust and port files invalidate evidence.",
+      "contract": "ports/tilelang/contracts/hub_assign.json",
+      "test_command": "python ports/tilelang/hub_replay.py --operation hub_assign --target c"
+    },
+    {
+      "id": "rbd.scheduling.hub_split3d",
+      "operation": "hub_split",
+      "runner": "hub_replay.py",
+      "coverage": "Redirect hub constraints and scale inverse mass by each body degree; isolated stage, not a full solver schedule",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_split_constraints"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/mass_splitting.py::gpu_hub_split_constraints",
+      "dependency_policy": "Conservative: all watched Rust and port files invalidate evidence.",
+      "contract": "ports/tilelang/contracts/hub_split.json",
+      "test_command": "python ports/tilelang/hub_replay.py --operation hub_split --target c"
+    },
+    {
+      "id": "rbd.scheduling.hub_dispatch3d",
+      "operation": "hub_dispatch",
+      "runner": "hub_replay.py",
+      "coverage": "Compute bounded slot and average dispatch sizes; isolated stage, not a full solver schedule",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_dispatch"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/mass_splitting.py::gpu_hub_dispatch",
+      "dependency_policy": "Conservative: all watched Rust and port files invalidate evidence.",
+      "contract": "ports/tilelang/contracts/hub_dispatch.json",
+      "test_command": "python ports/tilelang/hub_replay.py --operation hub_dispatch --target c"
+    },
+    {
+      "id": "rbd.scheduling.hub_scatter3d",
+      "operation": "hub_scatter",
+      "runner": "hub_replay.py",
+      "coverage": "Copy hub velocities including padding to split slots; isolated stage, not a full solver schedule",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_scatter"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/mass_splitting.py::gpu_hub_scatter",
+      "dependency_policy": "Conservative: all watched Rust and port files invalidate evidence.",
+      "contract": "ports/tilelang/contracts/hub_scatter.json",
+      "test_command": "python ports/tilelang/hub_replay.py --operation hub_scatter --target c"
+    },
+    {
+      "id": "rbd.scheduling.hub_average3d",
+      "operation": "hub_average",
+      "runner": "hub_replay.py",
+      "coverage": "Average split velocities with the Rust 64-lane tree reduction and workgroup rounds; isolated stage, not a full solver schedule",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_average"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/mass_splitting.py::gpu_hub_average",
+      "dependency_policy": "Conservative: all watched Rust and port files invalidate evidence.",
+      "contract": "ports/tilelang/contracts/hub_average.json",
+      "test_command": "python ports/tilelang/hub_replay.py --operation hub_average --target c"
+    },
+    {
+      "id": "rbd.utils.prefix_sweep",
+      "operation": "prefix_sweep",
+      "runner": "scan_replay.py",
+      "coverage": "Per-workgroup exclusive prefix scan and block totals",
+      "reference_symbols": [
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep"
+      ],
+      "implementation": "ports/tilelang/shaders/utils/prefix_sum.py::gpu_prefix_sum_sweep",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/prefix_sweep.json",
+      "test_command": "python ports/tilelang/scan_replay.py --operation prefix_sweep --target c"
+    },
+    {
+      "id": "rbd.utils.prefix_add",
+      "operation": "prefix_add",
+      "runner": "scan_replay.py",
+      "coverage": "Add scanned block offsets to per-workgroup scans",
+      "reference_symbols": [
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp"
+      ],
+      "implementation": "ports/tilelang/shaders/utils/prefix_sum.py::gpu_add_data_grp",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/prefix_add.json",
+      "test_command": "python ports/tilelang/scan_replay.py --operation prefix_add --target c"
+    },
+    {
+      "id": "rbd.utils.prefix_scan",
+      "operation": "prefix_scan",
+      "runner": "scan_replay.py",
+      "coverage": "Full batched exclusive prefix scan with ordered hierarchical dispatch",
+      "reference_symbols": [
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd/utils/prefix_sum.rs::GpuPrefixSum::launch"
+      ],
+      "implementation": "ports/tilelang/shaders/utils/prefix_sum.py::gpu_prefix_sum_sweep",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/prefix_scan.json",
+      "test_command": "python ports/tilelang/scan_replay.py --operation prefix_scan --target c"
+    },
+    {
+      "id": "rbd.scheduling.adjacency_count3d",
+      "operation": "adjacency_count",
+      "runner": "graph_replay.py",
+      "coverage": "Count active rigid-body contacts per body",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_count_constraints"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/solver.py::gpu_solver_count_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/adjacency_count.json",
+      "test_command": "python ports/tilelang/graph_replay.py --operation adjacency_count --target c"
+    },
+    {
+      "id": "rbd.scheduling.adjacency_scatter3d",
+      "operation": "adjacency_scatter",
+      "runner": "graph_replay.py",
+      "coverage": "Scatter constraint IDs into exclusive per-body adjacency ranges",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_sort_constraints"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/solver.py::gpu_solver_sort_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/adjacency_scatter.json",
+      "test_command": "python ports/tilelang/graph_replay.py --operation adjacency_scatter --target c"
+    },
+    {
+      "id": "rbd.scheduling.adjacency_build3d",
+      "operation": "adjacency_build",
+      "runner": "graph_replay.py",
+      "coverage": "Build per-body adjacency through ordered count, hierarchical scan and scatter dispatches",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_sort_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_count_constraints",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/solver.py::gpu_solver_sort_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/adjacency_build.json",
+      "test_command": "python ports/tilelang/graph_replay.py --operation adjacency_build --target c"
+    },
+    {
+      "id": "rbd.scheduling.bucket_reset3d",
+      "operation": "bucket_reset",
+      "runner": "bucket_replay.py",
+      "coverage": "Reset color-major bucket counters",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_reset"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/color_buckets.py::gpu_color_buckets_reset",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/bucket_reset.json",
+      "test_command": "python ports/tilelang/bucket_replay.py --operation bucket_reset --target c"
+    },
+    {
+      "id": "rbd.scheduling.bucket_count3d",
+      "operation": "bucket_count",
+      "runner": "bucket_replay.py",
+      "coverage": "Count contacts by color and batch and invalidate sorted links",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_count"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/color_buckets.py::gpu_color_buckets_count",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/bucket_count.json",
+      "test_command": "python ports/tilelang/bucket_replay.py --operation bucket_count --target c"
+    },
+    {
+      "id": "rbd.scheduling.bucket_scatter3d",
+      "operation": "bucket_scatter",
+      "runner": "bucket_replay.py",
+      "coverage": "Copy contact links into color-major buckets and publish inverse indices",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/color_buckets.py::gpu_color_buckets_scatter",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/bucket_scatter.json",
+      "test_command": "python ports/tilelang/bucket_replay.py --operation bucket_scatter --target c"
+    },
+    {
+      "id": "rbd.scheduling.bucket_dispatch3d",
+      "operation": "bucket_dispatch",
+      "runner": "bucket_replay.py",
+      "coverage": "Compute per-color statistics and bounded solver dispatch sizes",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_dispatch_grid"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/color_buckets.py::gpu_color_dispatch_grid",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/bucket_dispatch.json",
+      "test_command": "python ports/tilelang/bucket_replay.py --operation bucket_dispatch --target c"
+    },
+    {
+      "id": "rbd.scheduling.bucket_build3d",
+      "operation": "bucket_build",
+      "runner": "bucket_replay.py",
+      "coverage": "Build color buckets with ordered reset, count, scan, scatter and dispatch sizing",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/color_buckets.py::gpu_color_buckets_scatter",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/bucket_build.json",
+      "test_command": "python ports/tilelang/bucket_replay.py --operation bucket_build --target c"
+    },
+    {
+      "id": "rbd.scheduling.luby_reset3d",
+      "operation": "luby_reset",
+      "runner": "coloring_replay.py",
+      "coverage": "Initialize Luby colors and wrapping random priorities",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_reset_luby",
+        "src_rbd_shaders/dynamics/coloring.rs::hash"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/coloring.py::gpu_reset_luby",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/luby_reset.json",
+      "test_command": "python ports/tilelang/coloring_replay.py --operation luby_reset --target c"
+    },
+    {
+      "id": "rbd.scheduling.luby_step3d",
+      "operation": "luby_step",
+      "runner": "coloring_replay.py",
+      "coverage": "Choose independent local-priority winners for one Luby color",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_step_graph_coloring_luby"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/coloring.py::gpu_step_graph_coloring_luby",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/luby_step.json",
+      "test_command": "python ports/tilelang/coloring_replay.py --operation luby_step --target c"
+    },
+    {
+      "id": "rbd.scheduling.topo_reset3d",
+      "operation": "topo_reset",
+      "runner": "coloring_replay.py",
+      "coverage": "Reset Topo colors, flags and pending choices",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_reset_topo_gc"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/coloring.py::gpu_reset_topo_gc",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/topo_reset.json",
+      "test_command": "python ports/tilelang/coloring_replay.py --operation topo_reset --target c"
+    },
+    {
+      "id": "rbd.scheduling.topo_clear3d",
+      "operation": "topo_clear",
+      "runner": "coloring_replay.py",
+      "coverage": "Open the first Topo iteration including seeded-color validation",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_clear_completion_flag_topo_gc"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/coloring.py::gpu_clear_completion_flag_topo_gc",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/topo_clear.json",
+      "test_command": "python ports/tilelang/coloring_replay.py --operation topo_clear --target c"
+    },
+    {
+      "id": "rbd.scheduling.topo_completion3d",
+      "operation": "topo_completion",
+      "runner": "coloring_replay.py",
+      "coverage": "Publish converged or active Topo dispatch dimensions",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_reset_completion_flag_topo_gc"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/coloring.py::gpu_reset_completion_flag_topo_gc",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/topo_completion.json",
+      "test_command": "python ports/tilelang/coloring_replay.py --operation topo_completion --target c"
+    },
+    {
+      "id": "rbd.scheduling.topo_step3d",
+      "operation": "topo_step",
+      "runner": "coloring_replay.py",
+      "coverage": "Pick first-free or ranked deterministic Topo colors",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_step_graph_coloring_topo_gc",
+        "src_rbd_shaders/dynamics/coloring.rs::first_free_color",
+        "src_rbd_shaders/dynamics/coloring.rs::nth_free_color"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/coloring.py::gpu_step_graph_coloring_topo_gc",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/topo_step.json",
+      "test_command": "python ports/tilelang/coloring_replay.py --operation topo_step --target c"
+    },
+    {
+      "id": "rbd.scheduling.topo_fix3d",
+      "operation": "topo_fix",
+      "runner": "coloring_replay.py",
+      "coverage": "Prune lower-index conflicts and commit deterministic picks",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_fix_conflicts_topo_gc"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/coloring.py::gpu_fix_conflicts_topo_gc",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/topo_fix.json",
+      "test_command": "python ports/tilelang/coloring_replay.py --operation topo_fix --target c"
+    },
+    {
+      "id": "rbd.scheduling.topo_finalize3d",
+      "operation": "topo_finalize",
+      "runner": "coloring_replay.py",
+      "coverage": "Publish safe bounded colors",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/coloring.py::gpu_finalize_topo_gc",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/topo_finalize.json",
+      "test_command": "python ports/tilelang/coloring_replay.py --operation topo_finalize --target c"
+    },
+    {
+      "id": "rbd.scheduling.topo_bounded3d",
+      "operation": "topo_bounded",
+      "runner": "coloring_replay.py",
+      "coverage": "Ordered bounded Topo graph coloring",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/coloring.py::gpu_finalize_topo_gc",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/topo_bounded.json",
+      "test_command": "python ports/tilelang/coloring_replay.py --operation topo_bounded --target c"
+    },
+    {
+      "id": "rbd.contact.coulomb.colored_solve3d",
+      "operation": "colored_solve",
+      "runner": "colored_replay.py",
+      "coverage": "Solve one native bucket-indexed color with runtime bias mode",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_solve_constraints"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_solve_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/colored_solve.json",
+      "test_command": "python ports/tilelang/colored_replay.py --operation colored_solve --target c"
+    },
+    {
+      "id": "rbd.contact.coulomb.colored_warmstart3d",
+      "operation": "colored_warmstart",
+      "runner": "colored_replay.py",
+      "coverage": "Warmstart one native bucket-indexed color",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_warmstart_constraints"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_warmstart_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/colored_warmstart.json",
+      "test_command": "python ports/tilelang/colored_replay.py --operation colored_warmstart --target c"
+    },
+    {
+      "id": "rbd.contact.coulomb.colored_cached3d",
+      "operation": "colored_cached",
+      "runner": "colored_replay.py",
+      "coverage": "Solve one native color without bias and refresh warmstart cache",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_solve_constraints_unbiased_cached"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_solve_constraints_unbiased_cached",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/colored_cached.json",
+      "test_command": "python ports/tilelang/colored_replay.py --operation colored_cached --target c"
+    },
+    {
+      "id": "rbd.contact.coulomb.colored_program3d",
+      "operation": "colored_program",
+      "runner": "colored_replay.py",
+      "coverage": "Ordered warmstart and contact iterations over multiple shared-body colors",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_solve_constraints",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_warmstart_constraints",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_solve_constraints_unbiased_cached"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_solve_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/colored_program.json",
+      "test_command": "python ports/tilelang/colored_replay.py --operation colored_program --target c"
+    },
+    {
+      "id": "rbd.contact.coefficients3d",
+      "operation": "contact_coefficients",
+      "runner": "coefficient_replay.py",
+      "coverage": "Native TGS contact coefficients and exact uncapped sentinel",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/sim_params.rs::inv_dt",
+        "src_rbd_shaders/dynamics/sim_params.rs::spring_erp_inv_dt",
+        "src_rbd_shaders/dynamics/sim_params.rs::spring_cfm_factor",
+        "src_rbd_shaders/dynamics/sim_params.rs::max_corrective_velocity"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/sim_params.py::contact_coefficients",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/contact_coefficients.json",
+      "test_command": "python ports/tilelang/coefficient_replay.py --target c"
+    },
+    {
+      "id": "rbd.body.coefficients3d",
+      "operation": "body_coefficients",
+      "runner": "body_uniform_replay.py",
+      "coverage": "Derive timestep, linear/angular velocity caps and gravity from native uniforms on device",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/sim_params.rs::RbdSimParams::max_linear_velocity",
+        "src_rbd_shaders/dynamics/sim_params.rs::RbdSimParams::max_angular_velocity",
+        "src_rbd_shaders/dynamics/sim_params.rs::RbdSimParams::inv_dt"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/sim_params.py::body_coefficients",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/body_coefficients.json",
+      "test_command": "python ports/tilelang/body_uniform_replay.py --operation body_coefficients --target c"
+    },
+    {
+      "id": "rbd.pipeline.tgs_frame3d",
+      "operation": "tgs_frame",
+      "runner": "tgs_replay.py",
+      "coverage": "Ordered native body/contact TGS frame from fresh caller-supplied manifolds and two conflict-free colors; no collision generation or changing topology",
+      "reference_symbols": [
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize"
+      ],
+      "implementation": "ports/tilelang/tgs_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/tgs_frame.json",
+      "test_command": "python ports/tilelang/tgs_replay.py --operation tgs_frame --target c"
+    },
+    {
+      "id": "rbd.broadphase.world_aabbs3d",
+      "operation": "world_aabbs",
+      "runner": "broadphase_replay.py",
+      "coverage": "World AABBs for all native 3D shape tags, from interleaved poses/shapes into batch-major scratch",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/brute_force.rs::gpu_bf_compute_aabbs",
+        "src_rbd_shaders/broad_phase/lbvh.rs::scratch_start",
+        "src_rbd_shaders/shapes/shape.rs::Shape::compute_aabb"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/brute_force.py::gpu_bf_compute_aabbs",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/world_aabbs.json",
+      "test_command": "python ports/tilelang/broadphase_replay.py --operation world_aabbs --target c"
+    },
+    {
+      "id": "rbd.broadphase.brute_pairs3d",
+      "operation": "brute_pairs",
+      "runner": "broadphase_replay.py",
+      "coverage": "Native parallel brute-force candidate pairs with interaction groups, body/adjacency filters and bounded atomic append",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/brute_force.rs::gpu_bf_find_pairs",
+        "src_rbd_shaders/broad_phase/lbvh.rs::scratch_start"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/brute_force.py::gpu_bf_find_pairs",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/brute_pairs.json",
+      "test_command": "python ports/tilelang/broadphase_replay.py --operation brute_pairs --target c"
+    },
+    {
+      "id": "rbd.broadphase.brute_pairs_serial3d",
+      "operation": "brute_pairs_serial",
+      "runner": "broadphase_replay.py",
+      "coverage": "Native serial-per-collider brute-force candidate pairs with bounded atomic append",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/brute_force.rs::gpu_bf_find_pairs_serial",
+        "src_rbd_shaders/broad_phase/lbvh.rs::scratch_start"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/brute_force.py::gpu_bf_find_pairs_serial",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/brute_pairs_serial.json",
+      "test_command": "python ports/tilelang/broadphase_replay.py --operation brute_pairs_serial --target c"
+    },
+    {
+      "id": "rbd.broadphase.pairs_program3d",
+      "operation": "broadphase_pairs",
+      "runner": "broadphase_replay.py",
+      "coverage": "Ordered native world-AABB construction and brute-force candidate pairs; no host geometry",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/brute_force.rs::gpu_bf_find_pairs",
+        "src_rbd_shaders/broad_phase/lbvh.rs::scratch_start",
+        "src_rbd_shaders/shapes/shape.rs::Shape::compute_aabb"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/brute_force.py::gpu_bf_find_pairs",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/broadphase_pairs.json",
+      "test_command": "python ports/tilelang/broadphase_replay.py --operation broadphase_pairs --target c"
+    },
+    {
+      "id": "rbd.collision.analytic_contacts3d",
+      "operation": "analytic_contacts",
+      "runner": "narrow_replay.py",
+      "coverage": "Native analytic narrow-phase first pass: ball-ball, ball with cuboid/capsule/cone/cylinder in both orders, cuboid-cuboid, materials, parent IDs and inert deferred slots",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/queries/contact.rs::ball_ball",
+        "src_rbd_shaders/queries/contact.rs::convex_ball",
+        "src_rbd_shaders/queries/contact.rs::ball_convex",
+        "src_rbd_shaders/queries/contact.rs::cuboid_cuboid",
+        "src_rbd_shaders/queries/contact.rs::combine_coefficient",
+        "src_rbd_shaders/shapes/capsule.rs::Capsule::project_local_point_on_boundary"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/narrow_phase.py::gpu_narrow_phase_shape_shape",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/analytic_contacts.json",
+      "test_command": "python ports/tilelang/narrow_replay.py --target c"
+    },
+    {
+      "id": "rbd.collision.reset_narrow3d",
+      "operation": "reset_narrow",
+      "runner": "contact_plan_replay.py",
+      "coverage": "Native reset of the PFM counter slice with exact guarded writes",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_reset_narrow_phase"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/narrow_phase.py::gpu_reset_narrow_phase",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/reset_narrow.json",
+      "test_command": "python ports/tilelang/contact_plan_replay.py --operation reset_narrow --target c"
+    },
+    {
+      "id": "rbd.collision.contact_plan3d",
+      "operation": "contact_plan",
+      "runner": "contact_plan_replay.py",
+      "coverage": "Native atomic list-counter reads, capacity clamping, ContactPlan and all dependent dispatch grids",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_contact_plan"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/narrow_phase.py::gpu_contact_plan",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/contact_plan.json",
+      "test_command": "python ports/tilelang/contact_plan_replay.py --operation contact_plan --target c"
+    },
+    {
+      "id": "rbd.pipeline.analytic_collision3d",
+      "operation": "analytic_collision",
+      "runner": "collision_replay.py",
+      "coverage": "Resident native PFM reset, world bounds, brute-force pairs, contact plan and analytic ball/box manifolds",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/narrow_phase.py::gpu_narrow_phase_shape_shape",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/analytic_collision.json",
+      "test_command": "python ports/tilelang/collision_replay.py --operation analytic_collision --target c"
+    },
+    {
+      "id": "rbd.utils.radix_dispatch",
+      "operation": "radix_dispatch",
+      "runner": "radix_replay.py",
+      "coverage": "Native indirect radix launch grids",
+      "reference_symbols": [
+        "src_rbd_shaders/utils/radix_sort/init_indirect_dispatches.rs::gpu_init_sort_dispatch"
+      ],
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/init_indirect_dispatches.py::gpu_init_sort_dispatch",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/radix_dispatch.json",
+      "test_command": "python ports/tilelang/radix_replay.py --operation radix_dispatch --target c"
+    },
+    {
+      "id": "rbd.utils.radix_init_batched",
+      "operation": "radix_init_batched",
+      "runner": "radix_replay.py",
+      "coverage": "Native batch-ID initialization and sentinel key/value fill",
+      "reference_symbols": [
+        "src_rbd_shaders/utils/radix_sort/init_batch_ids.rs::gpu_init_sort_batched"
+      ],
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/init_batch_ids.py::gpu_init_sort_batched",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/radix_init_batched.json",
+      "test_command": "python ports/tilelang/radix_replay.py --operation radix_init_batched --target c"
+    },
+    {
+      "id": "rbd.utils.radix_count",
+      "operation": "radix_count",
+      "runner": "radix_replay.py",
+      "coverage": "Native 256-lane per-workgroup 16-bin histograms",
+      "reference_symbols": [
+        "src_rbd_shaders/utils/radix_sort/sort_count.rs::gpu_sort_count"
+      ],
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/sort_count.py::gpu_sort_count",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/radix_count.json",
+      "test_command": "python ports/tilelang/radix_replay.py --operation radix_count --target c"
+    },
+    {
+      "id": "rbd.utils.radix_reduce",
+      "operation": "radix_reduce",
+      "runner": "radix_replay.py",
+      "coverage": "Native per-bin multi-block histogram reduction",
+      "reference_symbols": [
+        "src_rbd_shaders/utils/radix_sort/sort_reduce.rs::gpu_sort_reduce"
+      ],
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/sort_reduce.py::gpu_sort_reduce",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/radix_reduce.json",
+      "test_command": "python ports/tilelang/radix_replay.py --operation radix_reduce --target c"
+    },
+    {
+      "id": "rbd.utils.radix_scan",
+      "operation": "radix_scan",
+      "runner": "radix_replay.py",
+      "coverage": "Native transposed reduced-histogram exclusive scan",
+      "reference_symbols": [
+        "src_rbd_shaders/utils/radix_sort/sort_scan.rs::gpu_sort_scan"
+      ],
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/sort_scan.py::gpu_sort_scan",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/radix_scan.json",
+      "test_command": "python ports/tilelang/radix_replay.py --operation radix_scan --target c"
+    },
+    {
+      "id": "rbd.utils.radix_scan_add",
+      "operation": "radix_scan_add",
+      "runner": "radix_replay.py",
+      "coverage": "Native per-bin chunk prefix and global-offset addition",
+      "reference_symbols": [
+        "src_rbd_shaders/utils/radix_sort/sort_scan_add.rs::gpu_sort_scan_add"
+      ],
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/sort_scan_add.py::gpu_sort_scan_add",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/radix_scan_add.json",
+      "test_command": "python ports/tilelang/radix_replay.py --operation radix_scan_add --target c"
+    },
+    {
+      "id": "rbd.utils.radix_scatter",
+      "operation": "radix_scatter",
+      "runner": "radix_replay.py",
+      "coverage": "Native stable 4-bit key/value/optional-aux scatter",
+      "reference_symbols": [
+        "src_rbd_shaders/utils/radix_sort/sort_scatter.rs::gpu_sort_scatter"
+      ],
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/sort_scatter.py::gpu_sort_scatter",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/radix_scatter.json",
+      "test_command": "python ports/tilelang/radix_replay.py --operation radix_scatter --target c"
+    },
+    {
+      "id": "rbd.utils.radix_pass",
+      "operation": "radix_pass",
+      "runner": "radix_replay.py",
+      "coverage": "Resident native count/reduce/scan/add/scatter radix pass",
+      "reference_symbols": [
+        "src_rbd_shaders/utils/radix_sort/sort_scatter.rs::gpu_sort_scatter"
+      ],
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/sort_scatter.py::gpu_sort_scatter",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/radix_pass.json",
+      "test_command": "python ports/tilelang/radix_replay.py --operation radix_pass --target c"
+    },
+    {
+      "id": "rbd.utils.radix_sort",
+      "operation": "radix_sort",
+      "runner": "radix_replay.py",
+      "coverage": "Resident eight-pass native stable u32 radix sort over independent batches",
+      "reference_symbols": [
+        "src_rbd_shaders/utils/radix_sort/sort_scatter.rs::gpu_sort_scatter"
+      ],
+      "implementation": "ports/tilelang/shaders/utils/radix_sort/sort_scatter.py::gpu_sort_scatter",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/radix_sort.json",
+      "test_command": "python ports/tilelang/radix_replay.py --operation radix_sort --target c"
+    },
+    {
+      "id": "rbd.scheduling.contact_keys3d",
+      "operation": "contact_keys",
+      "runner": "canonical_replay.py",
+      "coverage": "Native contact field selection, identity/permuted IDs and empty-slot keys",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_contact_sort_keys"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/canonical_order.py::gpu_contact_sort_keys",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/contact_keys.json",
+      "test_command": "python ports/tilelang/canonical_replay.py --operation contact_keys --target c"
+    },
+    {
+      "id": "rbd.scheduling.permute_contacts3d",
+      "operation": "permute_contacts",
+      "runner": "canonical_replay.py",
+      "coverage": "Native whole-manifold permutation and default inert-slot output",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/canonical_order.py::gpu_permute_contacts",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/permute_contacts.json",
+      "test_command": "python ports/tilelang/canonical_replay.py --operation permute_contacts --target c"
+    },
+    {
+      "id": "rbd.scheduling.canonical_contacts3d",
+      "operation": "canonical_contacts",
+      "runner": "canonical_replay.py",
+      "coverage": "Resident native canonical keys, radix dispatch publication, stable radix sorting and contact permutation",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/canonical_order.py::gpu_permute_contacts",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/canonical_contacts.json",
+      "test_command": "python ports/tilelang/canonical_replay.py --operation canonical_contacts --target c"
+    },
+    {
+      "id": "rbd.pipeline.analytic_scene3d",
+      "coverage": "Resident awake ball/box scene checkpoints with collision, persistent topology, bounded coloring and ordinary-body Coulomb TGS; production backend, joints, hubs and generic collision remain",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_update_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_solve_joint_constraints",
+        "src_rbd/dynamics/joint.rs::GpuImpulseJointSet::from_rapier_filtered"
+      ],
+      "implementation": "ports/tilelang/scene_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/analytic_scene.json",
+      "test_command": "python ports/tilelang/scene_replay.py --target c",
+      "runner": "scene_replay.py",
+      "operation": "analytic_scene"
+    },
+    {
+      "id": "rbd.joint.motor_params3d",
+      "operation": "joint_motor_params",
+      "runner": "joint_replay.py",
+      "coverage": "Native motor coefficients for acceleration and force models",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/joint.rs::JointMotor::motor_params"
+      ],
+      "implementation": "ports/tilelang/joint_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/joint_motor_params.json",
+      "test_command": "python ports/tilelang/joint_replay.py --operation joint_motor_params --target c"
+    },
+    {
+      "id": "rbd.joint.init3d",
+      "operation": "joint_init",
+      "runner": "joint_replay.py",
+      "coverage": "COM-centered joint builders and batched body indices",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints"
+      ],
+      "implementation": "ports/tilelang/joint_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/joint_init.json",
+      "test_command": "python ports/tilelang/joint_replay.py --operation joint_init --target c"
+    },
+    {
+      "id": "rbd.joint.update3d",
+      "operation": "joint_update",
+      "runner": "joint_replay.py",
+      "coverage": "Ordinary rigid-joint rows: locks, limits, motors and native coupled-linear behavior",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_update_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint_builder.rs::JointConstraintBuilder::update_constraint",
+        "src_rbd_shaders/dynamics/sim_params.rs::RbdSimParams::joint_erp_inv_dt",
+        "src_rbd_shaders/dynamics/sim_params.rs::RbdSimParams::joint_cfm_coeff"
+      ],
+      "implementation": "ports/tilelang/joint_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/joint_update.json",
+      "test_command": "python ports/tilelang/joint_replay.py --operation joint_update --target c"
+    },
+    {
+      "id": "rbd.joint.orthogonalize3d",
+      "operation": "joint_orthogonalize",
+      "runner": "joint_replay.py",
+      "coverage": "Ordered Gram-Schmidt preparation of active joint rows",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/joint_constraint_builder.rs::JointConstraint::orthogonalize_constraints"
+      ],
+      "implementation": "ports/tilelang/joint_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/joint_orthogonalize.json",
+      "test_command": "python ports/tilelang/joint_replay.py --operation joint_orthogonalize --target c"
+    },
+    {
+      "id": "rbd.joint.solve3d",
+      "operation": "joint_solve",
+      "runner": "joint_replay.py",
+      "coverage": "Bounded impulse solve of one conflict-free joint color",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_solve_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint_builder.rs::JointConstraint::solve_joint_constraint"
+      ],
+      "implementation": "ports/tilelang/joint_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/joint_solve.json",
+      "test_command": "python ports/tilelang/joint_replay.py --operation joint_solve --target c"
+    },
+    {
+      "id": "rbd.joint.program3d",
+      "operation": "joint_program",
+      "runner": "joint_replay.py",
+      "coverage": "Resident ordered joint initialization, update and one color solve",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_update_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint_builder.rs::JointConstraintBuilder::update_constraint",
+        "src_rbd_shaders/dynamics/sim_params.rs::RbdSimParams::joint_erp_inv_dt",
+        "src_rbd_shaders/dynamics/sim_params.rs::RbdSimParams::joint_cfm_coeff",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_solve_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint_builder.rs::JointConstraint::solve_joint_constraint"
+      ],
+      "implementation": "ports/tilelang/joint_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/joint_program.json",
+      "test_command": "python ports/tilelang/joint_replay.py --operation joint_program --target c"
+    },
+    {
+      "id": "rbd.pipeline.joint_scene3d",
+      "coverage": "Connected awake ordinary joints and analytic contact frames with all-frame on-device trajectory recording",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_update_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_solve_joint_constraints",
+        "src_rbd/dynamics/joint.rs::GpuImpulseJointSet::from_rapier_filtered"
+      ],
+      "implementation": "ports/tilelang/scene_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/joint_scene.json",
+      "test_command": "python ports/tilelang/joint_scene_replay.py --target c",
+      "runner": "joint_scene_replay.py",
+      "operation": "joint_scene"
+    },
+    {
+      "id": "rbd.query.segment_projection3d",
+      "operation": "segment_projection",
+      "runner": "geometry_replay.py",
+      "coverage": "Native local segment_projection with full intermediate state and explicit diagnostic packing; not a complete GJK query",
+      "reference_symbols": [
+        "src_rbd_shaders/shapes/segment.rs::project_local_point_and_get_location"
+      ],
+      "implementation": "ports/tilelang/shaders/shapes/segment.py::project_local_point_and_get_location",
+      "dependency_policy": "Conservative: every watched source invalidates evidence, including the private Rust source linked into the oracle.",
+      "contract": "ports/tilelang/contracts/segment_projection.json",
+      "test_command": "python ports/tilelang/geometry_replay.py --operation segment_projection --target c"
+    },
+    {
+      "id": "rbd.query.triangle_projection3d",
+      "operation": "triangle_projection",
+      "runner": "geometry_replay.py",
+      "coverage": "Native local triangle_projection with full intermediate state and explicit diagnostic packing; not a complete GJK query",
+      "reference_symbols": [
+        "src_rbd_shaders/shapes/triangle.rs::project_local_point_and_get_location"
+      ],
+      "implementation": "ports/tilelang/shaders/shapes/triangle.py::project_local_point_and_get_location",
+      "dependency_policy": "Conservative: every watched source invalidates evidence, including the private Rust source linked into the oracle.",
+      "contract": "ports/tilelang/contracts/triangle_projection.json",
+      "test_command": "python ports/tilelang/geometry_replay.py --operation triangle_projection --target c"
+    },
+    {
+      "id": "rbd.query.tetrahedron_projection3d",
+      "operation": "tetrahedron_projection",
+      "runner": "geometry_replay.py",
+      "coverage": "Native local tetrahedron_projection with full intermediate state and explicit diagnostic packing; not a complete GJK query",
+      "reference_symbols": [
+        "src_rbd_shaders/shapes/tetrahedron.rs::project_local_point_and_get_location"
+      ],
+      "implementation": "ports/tilelang/shaders/shapes/tetrahedron.py::project_local_point_and_get_location",
+      "dependency_policy": "Conservative: every watched source invalidates evidence, including the private Rust source linked into the oracle.",
+      "contract": "ports/tilelang/contracts/tetrahedron_projection.json",
+      "test_command": "python ports/tilelang/geometry_replay.py --operation tetrahedron_projection --target c"
+    },
+    {
+      "id": "rbd.query.simplex_init3d",
+      "operation": "simplex_init",
+      "runner": "geometry_replay.py",
+      "coverage": "Native local simplex_init with full intermediate state and explicit diagnostic packing; not a complete GJK query",
+      "reference_symbols": [
+        "src_rbd_shaders/queries/gjk/voronoi_simplex3.rs::init"
+      ],
+      "implementation": "ports/tilelang/shaders/queries/gjk/voronoi_simplex3.py::init",
+      "dependency_policy": "Conservative: every watched source invalidates evidence, including the private Rust source linked into the oracle.",
+      "contract": "ports/tilelang/contracts/simplex_init.json",
+      "test_command": "python ports/tilelang/geometry_replay.py --operation simplex_init --target c"
+    },
+    {
+      "id": "rbd.query.simplex_add3d",
+      "operation": "simplex_add",
+      "runner": "geometry_replay.py",
+      "coverage": "Native local simplex_add with full intermediate state and explicit diagnostic packing; not a complete GJK query",
+      "reference_symbols": [
+        "src_rbd_shaders/queries/gjk/voronoi_simplex3.rs::add_point"
+      ],
+      "implementation": "ports/tilelang/shaders/queries/gjk/voronoi_simplex3.py::add_point",
+      "dependency_policy": "Conservative: every watched source invalidates evidence, including the private Rust source linked into the oracle.",
+      "contract": "ports/tilelang/contracts/simplex_add.json",
+      "test_command": "python ports/tilelang/geometry_replay.py --operation simplex_add --target c"
+    },
+    {
+      "id": "rbd.query.simplex_project3d",
+      "operation": "simplex_project",
+      "runner": "geometry_replay.py",
+      "coverage": "Native local simplex_project with full intermediate state and explicit diagnostic packing; not a complete GJK query",
+      "reference_symbols": [
+        "src_rbd_shaders/queries/gjk/voronoi_simplex3.rs::project_origin_and_reduce"
+      ],
+      "implementation": "ports/tilelang/shaders/queries/gjk/voronoi_simplex3.py::project_origin_and_reduce",
+      "dependency_policy": "Conservative: every watched source invalidates evidence, including the private Rust source linked into the oracle.",
+      "contract": "ports/tilelang/contracts/simplex_project.json",
+      "test_command": "python ports/tilelang/geometry_replay.py --operation simplex_project --target c"
+    },
+    {
+      "id": "rbd.query.support_local3d",
+      "operation": "support_local",
+      "runner": "support_replay.py",
+      "coverage": "Native cold convex support_local query; seven convex tags, bounded GJK and geometric witnesses; EPA remains separate",
+      "reference_symbols": [
+        "src_rbd_shaders/shapes/shape.rs::local_support_point"
+      ],
+      "implementation": "ports/tilelang/shaders/shapes/shape.py::local_support_point",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence, including the private GJK source linked into the native oracle.",
+      "contract": "ports/tilelang/contracts/support_local.json",
+      "test_command": "python ports/tilelang/support_replay.py --operation support_local --target c"
+    },
+    {
+      "id": "rbd.query.support_world3d",
+      "operation": "support_world",
+      "runner": "support_replay.py",
+      "coverage": "Native cold convex support_world query; seven convex tags, bounded GJK and geometric witnesses; EPA remains separate",
+      "reference_symbols": [
+        "src_rbd_shaders/shapes/shape.rs::support_point"
+      ],
+      "implementation": "ports/tilelang/shaders/shapes/shape.py::support_point",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence, including the private GJK source linked into the native oracle.",
+      "contract": "ports/tilelang/contracts/support_world.json",
+      "test_command": "python ports/tilelang/support_replay.py --operation support_world --target c"
+    },
+    {
+      "id": "rbd.query.cso_support3d",
+      "operation": "cso_support",
+      "runner": "support_replay.py",
+      "coverage": "Native cold convex cso_support query; seven convex tags, bounded GJK and geometric witnesses; EPA remains separate",
+      "reference_symbols": [
+        "src_rbd_shaders/queries/gjk/gjk.rs::cso_point_from_shapes"
+      ],
+      "implementation": "ports/tilelang/shaders/queries/gjk/gjk.py::cso_point_from_shapes",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence, including the private GJK source linked into the native oracle.",
+      "contract": "ports/tilelang/contracts/cso_support.json",
+      "test_command": "python ports/tilelang/support_replay.py --operation cso_support --target c"
+    },
+    {
+      "id": "rbd.query.gjk_closest3d",
+      "operation": "gjk_closest",
+      "runner": "support_replay.py",
+      "coverage": "Native cold convex gjk_closest query; seven convex tags, bounded GJK and geometric witnesses; EPA remains separate",
+      "reference_symbols": [
+        "src_rbd_shaders/queries/gjk/gjk.rs::closest_points"
+      ],
+      "implementation": "ports/tilelang/shaders/queries/gjk/gjk.py::closest_points",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence, including the private GJK source linked into the native oracle.",
+      "contract": "ports/tilelang/contracts/gjk_closest.json",
+      "test_command": "python ports/tilelang/support_replay.py --operation gjk_closest --target c"
+    },
+    {
+      "id": "rbd.query.epa_closest3d",
+      "operation": "epa_closest",
+      "runner": "epa_replay.py",
+      "coverage": "Native bounded EPA and GJK/EPA composition for seven convex tags; independent penetration witnesses and strict status parity",
+      "reference_symbols": [
+        "src_rbd_shaders/queries/gjk/epa3.rs::Epa3::closest_points",
+        "src_rbd_shaders/queries/gjk/gjk.rs::closest_points"
+      ],
+      "implementation": "ports/tilelang/shaders/queries/gjk/epa3.py::closest_points",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence.",
+      "contract": "ports/tilelang/contracts/epa_closest.json",
+      "test_command": "python ports/tilelang/epa_replay.py --operation epa_closest --target c"
+    },
+    {
+      "id": "rbd.query.gjk_epa3d",
+      "operation": "gjk_epa",
+      "runner": "epa_replay.py",
+      "coverage": "Native bounded EPA and GJK/EPA composition for seven convex tags; independent penetration witnesses and strict status parity",
+      "reference_symbols": [
+        "src_rbd_shaders/queries/gjk/epa3.rs::Epa3::closest_points",
+        "src_rbd_shaders/queries/gjk/gjk.rs::closest_points"
+      ],
+      "implementation": "ports/tilelang/shaders/queries/gjk/epa3.py::closest_points",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence.",
+      "contract": "ports/tilelang/contracts/gjk_epa.json",
+      "test_command": "python ports/tilelang/epa_replay.py --operation gjk_epa --target c"
+    },
+    {
+      "id": "rbd.query.support_face3d",
+      "operation": "support_face",
+      "runner": "feature_replay.py",
+      "coverage": "Native 3D support_face with exact feature cardinality, guarded storage and independent shape/feature containment",
+      "reference_symbols": [
+        "src_rbd_shaders/shapes/shape.rs::support_face"
+      ],
+      "implementation": "ports/tilelang/shaders/shapes/shape.py::support_face",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence.",
+      "contract": "ports/tilelang/contracts/support_face.json",
+      "test_command": "python ports/tilelang/feature_replay.py --operation support_face --target c"
+    },
+    {
+      "id": "rbd.query.polygonal_contacts3d",
+      "operation": "polygonal_contacts",
+      "runner": "feature_replay.py",
+      "coverage": "Native 3D polygonal_contacts with exact feature cardinality, guarded storage and independent shape/feature containment",
+      "reference_symbols": [
+        "src_rbd_shaders/queries/polygonal_feature.rs::contacts"
+      ],
+      "implementation": "ports/tilelang/shaders/queries/polygonal_feature.py::contacts",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence.",
+      "contract": "ports/tilelang/contracts/polygonal_contacts.json",
+      "test_command": "python ports/tilelang/feature_replay.py --operation polygonal_contacts --target c"
+    },
+    {
+      "id": "rbd.query.pfm_subshape3d",
+      "operation": "pfm_subshape",
+      "runner": "pfm_replay.py",
+      "coverage": "Native convex PFM subshape conversion",
+      "reference_symbols": [
+        "src_rbd_shaders/shapes/shape.rs::pfm_subshape"
+      ],
+      "implementation": "ports/tilelang/shaders/shapes/shape.py::pfm_subshape",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence.",
+      "contract": "ports/tilelang/contracts/pfm_subshape.json",
+      "test_command": "python ports/tilelang/pfm_replay.py --operation pfm_subshape --target c"
+    },
+    {
+      "id": "rbd.query.pfm_manifold3d",
+      "operation": "pfm_manifold",
+      "runner": "pfm_replay.py",
+      "coverage": "Native GJK/EPA, support-feature clipping, border radii, triangle backface recovery and contact deduplication",
+      "reference_symbols": [
+        "src_rbd_shaders/queries/contact_pfm_pfm.rs::contact_manifold_pfm_pfm"
+      ],
+      "implementation": "ports/tilelang/shaders/queries/contact_pfm_pfm.py::contact_manifold_pfm_pfm",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence.",
+      "contract": "ports/tilelang/contracts/pfm_manifold.json",
+      "test_command": "python ports/tilelang/pfm_replay.py --operation pfm_manifold --target c"
+    },
+    {
+      "id": "rbd.collision.deferred_pairs3d",
+      "operation": "deferred_pairs",
+      "runner": "deferred_replay.py",
+      "coverage": "Native 3D deferred narrow-phase stage gpu_narrow_phase_shape_shape_deferred",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape_deferred"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/narrow_phase.py::gpu_narrow_phase_shape_shape_deferred",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence.",
+      "contract": "ports/tilelang/contracts/deferred_pairs.json",
+      "test_command": "python ports/tilelang/deferred_replay.py --operation deferred_pairs --target c"
+    },
+    {
+      "id": "rbd.collision.deferred_manifolds3d",
+      "operation": "deferred_manifolds",
+      "runner": "deferred_replay.py",
+      "coverage": "Native 3D deferred narrow-phase stage gpu_narrow_phase_pfm_pfm",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_pfm_pfm"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/narrow_phase.py::gpu_narrow_phase_pfm_pfm",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence.",
+      "contract": "ports/tilelang/contracts/deferred_manifolds.json",
+      "test_command": "python ports/tilelang/deferred_replay.py --operation deferred_manifolds --target c"
+    },
+    {
+      "id": "rbd.collision.pfm_pair_keys3d",
+      "operation": "pfm_pair_keys",
+      "runner": "deferred_replay.py",
+      "coverage": "Native 3D deferred narrow-phase stage gpu_pfm_sort_keys",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_pfm_sort_keys"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/narrow_phase.py::gpu_pfm_sort_keys",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence.",
+      "contract": "ports/tilelang/contracts/pfm_pair_keys.json",
+      "test_command": "python ports/tilelang/deferred_replay.py --operation pfm_pair_keys --target c"
+    },
+    {
+      "id": "rbd.collision.pfm_subshape_keys3d",
+      "operation": "pfm_subshape_keys",
+      "runner": "deferred_replay.py",
+      "coverage": "Native 3D deferred narrow-phase stage gpu_pfm_sub_shape_sort_keys",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_pfm_sub_shape_sort_keys"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/narrow_phase.py::gpu_pfm_sub_shape_sort_keys",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence.",
+      "contract": "ports/tilelang/contracts/pfm_subshape_keys.json",
+      "test_command": "python ports/tilelang/deferred_replay.py --operation pfm_subshape_keys --target c"
+    },
+    {
+      "id": "rbd.collision.pfm_permuted_keys3d",
+      "operation": "pfm_permuted_keys",
+      "runner": "deferred_replay.py",
+      "coverage": "Native 3D deferred narrow-phase stage gpu_pfm_pair_sort_keys_permuted",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_pfm_pair_sort_keys_permuted"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/narrow_phase.py::gpu_pfm_pair_sort_keys_permuted",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence.",
+      "contract": "ports/tilelang/contracts/pfm_permuted_keys.json",
+      "test_command": "python ports/tilelang/deferred_replay.py --operation pfm_permuted_keys --target c"
+    },
+    {
+      "id": "rbd.collision.reduce_contacts3d",
+      "operation": "reduce_contacts",
+      "runner": "deferred_replay.py",
+      "coverage": "Native 3D deferred narrow-phase stage gpu_reduce_contacts",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_reduce_contacts"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/narrow_phase.py::gpu_reduce_contacts",
+      "dependency_policy": "Every watched Rust and TileLang source conservatively invalidates evidence.",
+      "contract": "ports/tilelang/contracts/reduce_contacts.json",
+      "test_command": "python ports/tilelang/deferred_replay.py --operation reduce_contacts --target c"
+    },
+    {
+      "id": "rbd.pipeline.general_scene3d",
+      "coverage": "Resident awake convex, mesh and polyline collision scenes with stable deferred sorting, reduction, persistent contacts, Coulomb TGS and all-frame diagnostics; public runtime and other scene variants are covered by separate contracts and native API acceptance tests",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape_deferred",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_pfm_pfm",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_pfm_sub_shape_sort_keys",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_pfm_pair_sort_keys_permuted",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_reduce_contacts"
+      ],
+      "implementation": "ports/tilelang/scene_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/general_scene.json",
+      "test_command": "python ports/tilelang/general_scene_replay.py --target c",
+      "runner": "general_scene_replay.py",
+      "operation": "general_scene"
+    },
+    {
+      "id": "rbd.broadphase.lbvh_domain3d",
+      "coverage": "Native 3D LBVH stage with interleaved collider state and batch-major tree/scratch storage; full resident build/sort/traversal composition and production integration remain",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/lbvh.rs::gpu_lbvh_compute_domain"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/lbvh.py::gpu_lbvh_compute_domain",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/lbvh_domain.json",
+      "test_command": "python ports/tilelang/lbvh_replay.py --operation lbvh_domain --target c",
+      "operation": "lbvh_domain",
+      "runner": "lbvh_replay.py"
+    },
+    {
+      "id": "rbd.broadphase.lbvh_domain_merge3d",
+      "coverage": "Native 3D LBVH stage with interleaved collider state and batch-major tree/scratch storage; full resident build/sort/traversal composition and production integration remain",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/lbvh.rs::gpu_lbvh_domain_merge"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/lbvh.py::gpu_lbvh_domain_merge",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/lbvh_domain_merge.json",
+      "test_command": "python ports/tilelang/lbvh_replay.py --operation lbvh_domain_merge --target c",
+      "operation": "lbvh_domain_merge",
+      "runner": "lbvh_replay.py"
+    },
+    {
+      "id": "rbd.broadphase.lbvh_morton3d",
+      "coverage": "Native 3D LBVH stage with interleaved collider state and batch-major tree/scratch storage; full resident build/sort/traversal composition and production integration remain",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/lbvh.rs::gpu_lbvh_compute_morton"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/lbvh.py::gpu_lbvh_compute_morton",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/lbvh_morton.json",
+      "test_command": "python ports/tilelang/lbvh_replay.py --operation lbvh_morton --target c",
+      "operation": "lbvh_morton",
+      "runner": "lbvh_replay.py"
+    },
+    {
+      "id": "rbd.broadphase.lbvh_build3d",
+      "coverage": "Native 3D LBVH stage with interleaved collider state and batch-major tree/scratch storage; full resident build/sort/traversal composition and production integration remain",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/lbvh.rs::gpu_lbvh_build"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/lbvh.py::gpu_lbvh_build",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/lbvh_build.json",
+      "test_command": "python ports/tilelang/lbvh_replay.py --operation lbvh_build --target c",
+      "operation": "lbvh_build",
+      "runner": "lbvh_replay.py"
+    },
+    {
+      "id": "rbd.broadphase.lbvh_escapes3d",
+      "coverage": "Native 3D LBVH stage with interleaved collider state and batch-major tree/scratch storage; full resident build/sort/traversal composition and production integration remain",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/lbvh.rs::gpu_lbvh_escapes"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/lbvh.py::gpu_lbvh_escapes",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/lbvh_escapes.json",
+      "test_command": "python ports/tilelang/lbvh_replay.py --operation lbvh_escapes --target c",
+      "operation": "lbvh_escapes",
+      "runner": "lbvh_replay.py"
+    },
+    {
+      "id": "rbd.broadphase.lbvh_leaves3d",
+      "coverage": "Native 3D LBVH stage with interleaved collider state and batch-major tree/scratch storage; full resident build/sort/traversal composition and production integration remain",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/lbvh.rs::gpu_lbvh_refit_leaves"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/lbvh.py::gpu_lbvh_refit_leaves",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/lbvh_leaves.json",
+      "test_command": "python ports/tilelang/lbvh_replay.py --operation lbvh_leaves --target c",
+      "operation": "lbvh_leaves",
+      "runner": "lbvh_replay.py"
+    },
+    {
+      "id": "rbd.broadphase.lbvh_refit_chunks3d",
+      "coverage": "Native 3D LBVH stage with interleaved collider state and batch-major tree/scratch storage; full resident build/sort/traversal composition and production integration remain",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/lbvh.rs::gpu_lbvh_refit_chunks"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/lbvh.py::gpu_lbvh_refit_chunks",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/lbvh_refit_chunks.json",
+      "test_command": "python ports/tilelang/lbvh_replay.py --operation lbvh_refit_chunks --target c",
+      "operation": "lbvh_refit_chunks",
+      "runner": "lbvh_replay.py"
+    },
+    {
+      "id": "rbd.broadphase.lbvh_refit_frontier3d",
+      "coverage": "Native 3D LBVH stage with interleaved collider state and batch-major tree/scratch storage; full resident build/sort/traversal composition and production integration remain",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/lbvh.rs::gpu_lbvh_refit_frontier"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/lbvh.py::gpu_lbvh_refit_frontier",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/lbvh_refit_frontier.json",
+      "test_command": "python ports/tilelang/lbvh_replay.py --operation lbvh_refit_frontier --target c",
+      "operation": "lbvh_refit_frontier",
+      "runner": "lbvh_replay.py"
+    },
+    {
+      "id": "rbd.broadphase.lbvh_pairs3d",
+      "coverage": "Native 3D LBVH stage with interleaved collider state and batch-major tree/scratch storage; full resident build/sort/traversal composition and production integration remain",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/lbvh.rs::gpu_lbvh_find_collision_pairs"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/lbvh.py::gpu_lbvh_find_collision_pairs",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/lbvh_pairs.json",
+      "test_command": "python ports/tilelang/lbvh_replay.py --operation lbvh_pairs --target c",
+      "operation": "lbvh_pairs",
+      "runner": "lbvh_replay.py"
+    },
+    {
+      "id": "rbd.broadphase.lbvh_refit_plan3d",
+      "coverage": "Native 3D LBVH stage with interleaved collider state and batch-major tree/scratch storage; full resident build/sort/traversal composition and production integration remain",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/lbvh.rs::gpu_lbvh_refit_plan"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/lbvh.py::gpu_lbvh_refit_plan",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/lbvh_refit_plan.json",
+      "test_command": "python ports/tilelang/lbvh_replay.py --operation lbvh_refit_plan --target c",
+      "operation": "lbvh_refit_plan",
+      "runner": "lbvh_replay.py"
+    },
+    {
+      "id": "rbd.broadphase.lbvh_reset3d",
+      "coverage": "Native 3D LBVH stage with interleaved collider state and batch-major tree/scratch storage; full resident build/sort/traversal composition and production integration remain",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/lbvh.rs::gpu_lbvh_reset_collision_pairs"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/lbvh.py::gpu_lbvh_reset_collision_pairs",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/lbvh_reset.json",
+      "test_command": "python ports/tilelang/lbvh_replay.py --operation lbvh_reset --target c",
+      "operation": "lbvh_reset",
+      "runner": "lbvh_replay.py"
+    },
+    {
+      "id": "rbd.broadphase.flat_list_dispatch3d",
+      "coverage": "Native 3D LBVH stage with interleaved collider state and batch-major tree/scratch storage; full resident build/sort/traversal composition and production integration remain",
+      "reference_symbols": [
+        "src_rbd_shaders/broad_phase/lbvh.rs::gpu_flat_list_dispatch"
+      ],
+      "implementation": "ports/tilelang/shaders/broad_phase/lbvh.py::gpu_flat_list_dispatch",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/flat_list_dispatch.json",
+      "test_command": "python ports/tilelang/lbvh_replay.py --operation flat_list_dispatch --target c",
+      "operation": "flat_list_dispatch",
+      "runner": "lbvh_replay.py"
+    },
+    {
+      "id": "rbd.broadphase.lbvh_program3d",
+      "coverage": "Resident 3D LBVH domain, Morton generation, eight native stable radix passes, build, escapes, leaf/chunk/frontier refit, pair reset/traversal and dispatch publication. Runtime resizing and scene integration remain.",
+      "reference_symbols": [
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::update_tree",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::find_pairs"
+      ],
+      "implementation": "ports/tilelang/lbvh_program_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/lbvh_program.json",
+      "test_command": "python ports/tilelang/lbvh_program_replay.py --target c",
+      "operation": "lbvh_program",
+      "runner": "lbvh_program_replay.py"
+    },
+    {
+      "id": "rbd.pipeline.general_restart3d",
+      "coverage": "Identical-state single-frame replays from native long contact-sensitive trajectories; exact identities, geometry, persistence and untouched trace storage with independent physical and effective-response checks",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape_deferred",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_pfm_pfm",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_pfm_sub_shape_sort_keys",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_pfm_pair_sort_keys_permuted",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_reduce_contacts"
+      ],
+      "implementation": "ports/tilelang/scene_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/general_restart.json",
+      "test_command": "python ports/tilelang/scene_restart_replay.py --operation general_restart --target c",
+      "runner": "scene_restart_replay.py",
+      "operation": "general_restart"
+    },
+    {
+      "id": "rbd.pipeline.joint_restart3d",
+      "coverage": "Identical-state single-frame replays from native long contact-sensitive trajectories; exact identities, geometry, persistence and untouched trace storage with independent physical and effective-response checks",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_update_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_solve_joint_constraints",
+        "src_rbd/dynamics/joint.rs::GpuImpulseJointSet::from_rapier_filtered"
+      ],
+      "implementation": "ports/tilelang/scene_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/joint_restart.json",
+      "test_command": "python ports/tilelang/scene_restart_replay.py --operation joint_restart --target c",
+      "runner": "scene_restart_replay.py",
+      "operation": "joint_restart"
+    },
+    {
+      "id": "rbd.contact.coulomb.boundary3d",
+      "coverage": "Retained zero-distance cancellation stress with outward distance intervals and coupled complete native CFM branch alternatives; no change to physics arithmetic or global tolerances.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/solver_utils.rs::ContactSolverData::solve_points",
+        "src_rbd_shaders/dynamics/solver_utils.rs::maybe_inv",
+        "src_rbd_shaders/dynamics/solver_utils.rs::cap_magnitude",
+        "src_rbd_shaders/dynamics/constraint.rs::SymInertia::mul",
+        "src_rbd_shaders/dynamics/coulomb_tiles.rs::CoulombTile"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/solver_utils.py::solve_points",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/solve_boundary.json",
+      "test_command": "python ports/tilelang/boundary_replay.py --target c",
+      "operation": "solve_boundary",
+      "runner": "boundary_replay.py"
+    },
+    {
+      "id": "rbd.pipeline.analytic_lbvh_scene3d",
+      "coverage": "Connected native LBVH tree construction, traversal and ordinary scene stepping; runtime upload and capacity retry remain separate.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_update_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_solve_joint_constraints",
+        "src_rbd/dynamics/joint.rs::GpuImpulseJointSet::from_rapier_filtered",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::update_tree",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::find_pairs"
+      ],
+      "implementation": "ports/tilelang/scene_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/analytic_lbvh_scene.json",
+      "test_command": "python ports/tilelang/lbvh_scene_replay.py --operation analytic_lbvh_scene --target c",
+      "runner": "lbvh_scene_replay.py",
+      "operation": "analytic_lbvh_scene"
+    },
+    {
+      "id": "rbd.pipeline.general_lbvh_scene3d",
+      "coverage": "Connected native LBVH tree construction, traversal and ordinary scene stepping; runtime upload and capacity retry remain separate.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape_deferred",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_pfm_pfm",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_pfm_sub_shape_sort_keys",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_pfm_pair_sort_keys_permuted",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_reduce_contacts",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::update_tree",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::find_pairs"
+      ],
+      "implementation": "ports/tilelang/scene_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/general_lbvh_scene.json",
+      "test_command": "python ports/tilelang/lbvh_scene_replay.py --operation general_lbvh_scene --target c",
+      "runner": "lbvh_scene_replay.py",
+      "operation": "general_lbvh_scene"
+    },
+    {
+      "id": "rbd.pipeline.joint_lbvh_scene3d",
+      "coverage": "Connected native LBVH tree construction, traversal and ordinary scene stepping; runtime upload and capacity retry remain separate.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_update_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_solve_joint_constraints",
+        "src_rbd/dynamics/joint.rs::GpuImpulseJointSet::from_rapier_filtered",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::update_tree",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::find_pairs"
+      ],
+      "implementation": "ports/tilelang/scene_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/joint_lbvh_scene.json",
+      "test_command": "python ports/tilelang/lbvh_scene_replay.py --operation joint_lbvh_scene --target c",
+      "runner": "lbvh_scene_replay.py",
+      "operation": "joint_lbvh_scene"
+    },
+    {
+      "id": "rbd.pipeline.general_lbvh_restart3d",
+      "coverage": "One resident LBVH frame from identical native triangle trajectory states, including every frame around the contact-sensitive transient",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape_deferred",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_pfm_pfm",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_pfm_sub_shape_sort_keys",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_pfm_pair_sort_keys_permuted",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_reduce_contacts",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::update_tree",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::find_pairs"
+      ],
+      "implementation": "ports/tilelang/scene_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/general_lbvh_restart.json",
+      "test_command": "python ports/tilelang/scene_restart_replay.py --operation general_lbvh_restart --target c",
+      "runner": "scene_restart_replay.py",
+      "operation": "general_lbvh_restart"
+    },
+    {
+      "id": "rbd.pipeline.joint_lbvh_restart3d",
+      "coverage": "Identical-state LBVH joint-chain restarts preserve geometry, physical bounds, exact identities and untouched trace storage",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_update_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_solve_joint_constraints",
+        "src_rbd/dynamics/joint.rs::GpuImpulseJointSet::from_rapier_filtered",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::update_tree",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::find_pairs"
+      ],
+      "implementation": "ports/tilelang/scene_kernels.py::make_program",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/joint_lbvh_restart.json",
+      "test_command": "python ports/tilelang/scene_restart_replay.py --operation joint_lbvh_restart --target c",
+      "runner": "scene_restart_replay.py",
+      "operation": "joint_lbvh_restart"
+    },
+    {
+      "id": "rbd.pipeline.analytic_frame_retry3d",
+      "coverage": "Native resident frame stepping with capacity rejection before commit, state migration and retry; complete LBVH analytic trajectory",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_update_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_solve_joint_constraints",
+        "src_rbd/dynamics/joint.rs::GpuImpulseJointSet::from_rapier_filtered",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::update_tree",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::find_pairs"
+      ],
+      "implementation": "ports/tilelang/frame_replay.py::export_bundle",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/analytic_frame_retry.json",
+      "test_command": "python ports/tilelang/frame_replay.py --operation analytic_frame_retry --target c",
+      "runner": "frame_replay.py",
+      "operation": "analytic_frame_retry"
+    },
+    {
+      "id": "rbd.pipeline.general_frame_retry3d",
+      "coverage": "Native resident frame stepping with capacity rejection before commit, state migration and retry; complete LBVH general trajectory",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape_deferred",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_pfm_pfm",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_pfm_sub_shape_sort_keys",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_pfm_pair_sort_keys_permuted",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_reduce_contacts",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::update_tree",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::find_pairs"
+      ],
+      "implementation": "ports/tilelang/frame_replay.py::export_bundle",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/general_frame_retry.json",
+      "test_command": "python ports/tilelang/frame_replay.py --operation general_frame_retry --target c",
+      "runner": "frame_replay.py",
+      "operation": "general_frame_retry"
+    },
+    {
+      "id": "rbd.pipeline.joint_frame_retry3d",
+      "coverage": "Native resident frame stepping with capacity rejection before commit, state migration and retry; complete LBVH joint trajectory",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_update_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_solve_joint_constraints",
+        "src_rbd/dynamics/joint.rs::GpuImpulseJointSet::from_rapier_filtered",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::update_tree",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::find_pairs"
+      ],
+      "implementation": "ports/tilelang/frame_replay.py::export_bundle",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/joint_frame_retry.json",
+      "test_command": "python ports/tilelang/frame_replay.py --operation joint_frame_retry --target c",
+      "runner": "frame_replay.py",
+      "operation": "joint_frame_retry"
+    },
+    {
+      "id": "rbd.pipeline.runtime_scene3d",
+      "coverage": "Native Nexus uploads and connected LBVH, general collision, ordinary joints and split-hub frames",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_update_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_solve_joint_constraints",
+        "src_rbd/dynamics/joint.rs::GpuImpulseJointSet::from_rapier_filtered",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::update_tree",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::find_pairs",
+        "src_rbd/pipeline/scene_upload.rs::RbdState::read_scene_upload",
+        "src_rbd_shaders/dynamics/mprops_update.rs::gpu_sync_collider_poses",
+        "src_rbd/pipeline/rbd_step.rs::RbdPipeline::step",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_assign",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_split_constraints",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_dispatch",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_scatter",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_average"
+      ],
+      "implementation": "ports/tilelang/runtime_replay.py::main",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/runtime_scene.json",
+      "test_command": "python ports/tilelang/runtime_replay.py --target c",
+      "runner": "runtime_replay.py",
+      "operation": "runtime_scene"
+    },
+    {
+      "id": "rbd.contact.twist.effective_mass3d",
+      "coverage": "Native compact twist tiles; independent prepared constraints with guarded writer ownership; scene composition is covered by runtime_twist_scene and public runtime acceptance tests.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/twist_friction.rs::compute_effective_masses",
+        "src_rbd_shaders/dynamics/twist_tiles.rs::TwistTile"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/twist_friction.py::compute_effective_masses",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/twist_effective_mass.json",
+      "test_command": "python ports/tilelang/twist_replay.py --operation twist_effective_mass --target c",
+      "operation": "twist_effective_mass",
+      "runner": "twist_replay.py"
+    },
+    {
+      "id": "rbd.contact.twist.warmstart3d",
+      "coverage": "Native compact twist tiles; independent prepared constraints with guarded writer ownership; scene composition is covered by runtime_twist_scene and public runtime acceptance tests.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/twist_friction.rs::warmstart",
+        "src_rbd_shaders/dynamics/twist_tiles.rs::TwistTile"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/twist_friction.py::warmstart",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/twist_warmstart.json",
+      "test_command": "python ports/tilelang/twist_replay.py --operation twist_warmstart --target c",
+      "operation": "twist_warmstart",
+      "runner": "twist_replay.py"
+    },
+    {
+      "id": "rbd.contact.twist.solve3d",
+      "coverage": "Native compact twist tiles; independent prepared constraints with guarded writer ownership; scene composition is covered by runtime_twist_scene and public runtime acceptance tests.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/twist_friction.rs::solve",
+        "src_rbd_shaders/dynamics/twist_tiles.rs::TwistTile"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/twist_friction.py::solve",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/twist_solve.json",
+      "test_command": "python ports/tilelang/twist_replay.py --operation twist_solve --target c",
+      "operation": "twist_solve",
+      "runner": "twist_replay.py"
+    },
+    {
+      "id": "rbd.contact.twist.scale3d",
+      "coverage": "Native compact twist tiles; independent prepared constraints with guarded writer ownership; scene composition is covered by runtime_twist_scene and public runtime acceptance tests.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/twist_friction.rs::scale_impulses",
+        "src_rbd_shaders/dynamics/twist_tiles.rs::TwistTile"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/twist_friction.py::scale_impulses",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/twist_scale.json",
+      "test_command": "python ports/tilelang/twist_replay.py --operation twist_scale --target c",
+      "operation": "twist_scale",
+      "runner": "twist_replay.py"
+    },
+    {
+      "id": "rbd.contact.twist.prepare3d",
+      "coverage": "Native compact twist preparation, geometry recycling, nearest-anchor transfer and cached warmstart on guarded fixtures.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/twist_friction.rs::TwistConstraint::init_points_with_poses",
+        "src_rbd_shaders/dynamics/twist_friction.rs::TwistConstraint::recycle_from",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::transfer_contact_impulses"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/twist_tiles.py::gpu_prepare_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/twist_prepare.json",
+      "test_command": "python ports/tilelang/twist_contact_replay.py --target c",
+      "operation": "twist_prepare",
+      "runner": "twist_contact_replay.py"
+    },
+    {
+      "id": "rbd.contact.twist.colored_solve3d",
+      "operation": "twist_colored_solve",
+      "runner": "twist_colored_replay.py",
+      "coverage": "Native compact twist color dispatch and ordered composition, with shared static bodies and exact cache tags.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_solve_constraints"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_solve_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/twist_colored_solve.json",
+      "test_command": "python ports/tilelang/twist_colored_replay.py --operation twist_colored_solve --target c"
+    },
+    {
+      "id": "rbd.contact.twist.colored_warmstart3d",
+      "operation": "twist_colored_warmstart",
+      "runner": "twist_colored_replay.py",
+      "coverage": "Native compact twist color dispatch and ordered composition, with shared static bodies and exact cache tags.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_warmstart_constraints"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_warmstart_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/twist_colored_warmstart.json",
+      "test_command": "python ports/tilelang/twist_colored_replay.py --operation twist_colored_warmstart --target c"
+    },
+    {
+      "id": "rbd.contact.twist.colored_cached3d",
+      "operation": "twist_colored_cached",
+      "runner": "twist_colored_replay.py",
+      "coverage": "Native compact twist color dispatch and ordered composition, with shared static bodies and exact cache tags.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_solve_constraints_unbiased_cached"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_solve_constraints_unbiased_cached",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/twist_colored_cached.json",
+      "test_command": "python ports/tilelang/twist_colored_replay.py --operation twist_colored_cached --target c"
+    },
+    {
+      "id": "rbd.contact.twist.colored_program3d",
+      "operation": "twist_colored_program",
+      "runner": "twist_colored_replay.py",
+      "coverage": "Native compact twist color dispatch and ordered composition, with shared static bodies and exact cache tags.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_solve_constraints",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_warmstart_constraints",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_solve_constraints_unbiased_cached"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_solve_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/twist_colored_program.json",
+      "test_command": "python ports/tilelang/twist_colored_replay.py --operation twist_colored_program --target c"
+    },
+    {
+      "id": "rbd.contact.twist.scale_impulses3d",
+      "operation": "twist_scale_impulses",
+      "runner": "twist_warmstart_replay.py",
+      "coverage": "Native compact twist cache scaling, ordered body gather and read-only constraint recomputation for split slots.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_scale_constraint_impulses",
+        "src_rbd_shaders/dynamics/solver_utils.rs::TwoBodyConstraint::scale_impulses",
+        "src_rbd_shaders/dynamics/coulomb_tiles.rs::constraint_warmstart",
+        "src_rbd_shaders/dynamics/coulomb_tiles.rs::CoulombTile::write_constraint"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_scale_constraint_impulses",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/twist_scale_impulses.json",
+      "test_command": "python ports/tilelang/twist_warmstart_replay.py --operation twist_scale_impulses --target c"
+    },
+    {
+      "id": "rbd.contact.twist.gather_warmstart3d",
+      "operation": "twist_gather_warmstart",
+      "runner": "twist_warmstart_replay.py",
+      "coverage": "Native compact twist cache scaling, ordered body gather and read-only constraint recomputation for split slots.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_gather_warmstart_velocities"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_gather_warmstart_velocities",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/twist_gather_warmstart.json",
+      "test_command": "python ports/tilelang/twist_warmstart_replay.py --operation twist_gather_warmstart --target c"
+    },
+    {
+      "id": "rbd.contact.twist.hub_warmstart3d",
+      "operation": "twist_hub_warmstart",
+      "runner": "twist_warmstart_replay.py",
+      "coverage": "Native compact twist cache scaling, ordered body gather and read-only constraint recomputation for split slots.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_hub_warmstart_constraints",
+        "src_rbd_shaders/dynamics/coulomb_tiles.rs::tile_warmstart"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/tile_kernels.py::gpu_hub_warmstart_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/twist_hub_warmstart.json",
+      "test_command": "python ports/tilelang/twist_warmstart_replay.py --operation twist_hub_warmstart --target c"
+    },
+    {
+      "id": "rbd.pipeline.runtime_twist_scene3d",
+      "coverage": "Native Nexus compact twist-friction scenes through connected LBVH/general collision/ordinary joint frames",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_update_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_solve_joint_constraints",
+        "src_rbd/dynamics/joint.rs::GpuImpulseJointSet::from_rapier_filtered",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::update_tree",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::find_pairs",
+        "src_rbd/pipeline/scene_upload.rs::RbdState::read_scene_upload",
+        "src_rbd_shaders/dynamics/mprops_update.rs::gpu_sync_collider_poses",
+        "src_rbd/pipeline/rbd_step.rs::RbdPipeline::step",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_assign",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_split_constraints",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_dispatch",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_scatter",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_average"
+      ],
+      "implementation": "ports/tilelang/runtime_replay.py::main",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/runtime_twist_scene.json",
+      "test_command": "python ports/tilelang/runtime_replay.py --operation runtime_twist_scene --target c",
+      "runner": "runtime_replay.py",
+      "operation": "runtime_twist_scene"
+    },
+    {
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "id": "rbd.render.prepare3d",
+      "operation": "prep_render",
+      "runner": "render_replay.py",
+      "coverage": "Direct native instance preparation from indexed body poses and local render descriptors, with tight 3/9/4-float output strides.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/prep_render.rs::gpu_rbd_prep_render"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/prep_render.py::gpu_rbd_prep_render",
+      "contract": "ports/tilelang/contracts/prep_render.json",
+      "test_command": "python ports/tilelang/render_replay.py --operation prep_render --target c"
+    },
+    {
+      "id": "rbd.query.mesh_projection3d",
+      "coverage": "Native 3D helper with independently checked geometry, exact flags and bounded readonly traversal.",
+      "reference_symbols": [
+        "src_rbd_shaders/shapes/trimesh.rs::TriMesh::project_local_point"
+      ],
+      "implementation": "ports/tilelang/shaders/shapes/trimesh.py::project_local_point",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/mesh_projection.json",
+      "test_command": "python ports/tilelang/point_query_replay.py --operation mesh_projection --target c",
+      "operation": "mesh_projection",
+      "runner": "point_query_replay.py"
+    },
+    {
+      "id": "rbd.query.mesh_pseudo_normal3d",
+      "coverage": "Native 3D helper with independently checked geometry, exact flags and bounded readonly traversal.",
+      "reference_symbols": [
+        "src_rbd_shaders/shapes/trimesh.rs::TriMesh::pseudo_normal"
+      ],
+      "implementation": "ports/tilelang/shaders/shapes/trimesh.py::pseudo_normal",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/mesh_pseudo_normal.json",
+      "test_command": "python ports/tilelang/point_query_replay.py --operation mesh_pseudo_normal --target c",
+      "operation": "mesh_pseudo_normal",
+      "runner": "point_query_replay.py"
+    },
+    {
+      "id": "rbd.query.ray_point3d",
+      "coverage": "Native 3D helper with independently checked geometry, exact flags and bounded readonly traversal.",
+      "reference_symbols": [
+        "src_rbd_shaders/queries/ray.rs::Ray::point_at"
+      ],
+      "implementation": "ports/tilelang/shaders/queries/ray.py::point_at",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/ray_point.json",
+      "test_command": "python ports/tilelang/point_query_replay.py --operation ray_point --target c",
+      "operation": "ray_point",
+      "runner": "point_query_replay.py"
+    },
+    {
+      "id": "rbd.query.shape_project_local3d",
+      "coverage": "Native Shape solid/boundary local/world point wrappers for ball, cuboid, capsule, cone and cylinder, with native fallback for unsupported types.",
+      "reference_symbols": [
+        "src_rbd_shaders/shapes/shape.rs::Shape::project_local_point"
+      ],
+      "implementation": "ports/tilelang/shaders/shapes/shape.py::project_local_point",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/shape_project_local.json",
+      "test_command": "python ports/tilelang/shape_query_replay.py --operation shape_project_local --target c",
+      "runner": "shape_query_replay.py",
+      "operation": "shape_project_local"
+    },
+    {
+      "id": "rbd.query.shape_project_local_boundary3d",
+      "coverage": "Native Shape solid/boundary local/world point wrappers for ball, cuboid, capsule, cone and cylinder, with native fallback for unsupported types.",
+      "reference_symbols": [
+        "src_rbd_shaders/shapes/shape.rs::Shape::project_local_point_on_boundary"
+      ],
+      "implementation": "ports/tilelang/shaders/shapes/shape.py::project_local_point_on_boundary",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/shape_project_local_boundary.json",
+      "test_command": "python ports/tilelang/shape_query_replay.py --operation shape_project_local_boundary --target c",
+      "runner": "shape_query_replay.py",
+      "operation": "shape_project_local_boundary"
+    },
+    {
+      "id": "rbd.query.shape_project_world3d",
+      "coverage": "Native Shape solid/boundary local/world point wrappers for ball, cuboid, capsule, cone and cylinder, with native fallback for unsupported types.",
+      "reference_symbols": [
+        "src_rbd_shaders/shapes/shape.rs::Shape::project_point"
+      ],
+      "implementation": "ports/tilelang/shaders/shapes/shape.py::project_point",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/shape_project_world.json",
+      "test_command": "python ports/tilelang/shape_query_replay.py --operation shape_project_world --target c",
+      "runner": "shape_query_replay.py",
+      "operation": "shape_project_world"
+    },
+    {
+      "id": "rbd.query.shape_project_world_boundary3d",
+      "coverage": "Native Shape solid/boundary local/world point wrappers for ball, cuboid, capsule, cone and cylinder, with native fallback for unsupported types.",
+      "reference_symbols": [
+        "src_rbd_shaders/shapes/shape.rs::Shape::project_point_on_boundary"
+      ],
+      "implementation": "ports/tilelang/shaders/shapes/shape.py::project_point_on_boundary",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/shape_project_world_boundary.json",
+      "test_command": "python ports/tilelang/shape_query_replay.py --operation shape_project_world_boundary --target c",
+      "runner": "shape_query_replay.py",
+      "operation": "shape_project_world_boundary"
+    },
+    {
+      "id": "rbd.pipeline.runtime_twist_restart3d",
+      "coverage": "One complete compact-friction frame from each of eight live native unreduced mesh trajectory snapshots",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/contact_links.rs::gpu_match_contact_links",
+        "src_rbd_shaders/dynamics/contact_links.rs::find_previous_constraint",
+        "src_rbd_shaders/dynamics/contact_links.rs::can_recycle",
+        "src_rbd_shaders/dynamics/contact_links.rs::rot_cos",
+        "src_rbd_shaders/dynamics/color_buckets.rs::gpu_color_buckets_scatter",
+        "src_rbd/dynamics/coloring.rs::GpuColoring::dispatch_build_color_buckets",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_prefix_sum_sweep",
+        "src_rbd_shaders/utils/prefix_sum.rs::gpu_add_data_grp",
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_finalize_topo_gc",
+        "src_rbd/dynamics/coloring.rs::dispatch_topo_gc_iterations",
+        "src_rbd/dynamics/solver.rs::GpuSolver::solve_tgs",
+        "src_rbd_shaders/dynamics/tile_kernels.rs::gpu_prepare_constraints",
+        "src_rbd_shaders/dynamics/solver.rs::gpu_solver_finalize",
+        "src_rbd_shaders/broad_phase/narrow_phase.rs::gpu_narrow_phase_shape_shape",
+        "src_rbd_shaders/dynamics/canonical_order.rs::gpu_permute_contacts",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_init_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_update_joint_constraints",
+        "src_rbd_shaders/dynamics/joint_constraint.rs::gpu_solve_joint_constraints",
+        "src_rbd/dynamics/joint.rs::GpuImpulseJointSet::from_rapier_filtered",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::update_tree",
+        "src_rbd/broad_phase/lbvh.rs::Lbvh::find_pairs",
+        "src_rbd/pipeline/scene_upload.rs::RbdState::read_scene_upload",
+        "src_rbd_shaders/dynamics/mprops_update.rs::gpu_sync_collider_poses",
+        "src_rbd/pipeline/rbd_step.rs::RbdPipeline::step",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_assign",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_split_constraints",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_dispatch",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_scatter",
+        "src_rbd_shaders/dynamics/mass_splitting.rs::gpu_hub_average"
+      ],
+      "implementation": "ports/tilelang/runtime_replay.py::main",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/runtime_twist_restart.json",
+      "test_command": "python ports/tilelang/runtime_restart_replay.py --operation runtime_twist_restart --target c",
+      "runner": "runtime_restart_replay.py",
+      "operation": "runtime_twist_restart"
+    },
+    {
+      "id": "rbd.scheduling.color_requirements3d",
+      "coverage": "Read-only palette and deterministic-round feedback before a resident frame commits state",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/coloring.rs::gpu_coloring_requirements"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/coloring.py::gpu_coloring_requirements",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/color_requirements.json",
+      "test_command": "python ports/tilelang/color_requirement_replay.py --operation color_requirements --target c",
+      "operation": "color_requirements",
+      "runner": "color_requirement_replay.py"
+    },
+    {
+      "id": "rbd.multibody.kinematics3d",
+      "coverage": "Reduced-coordinate integration and 3D forward kinematics with spatial velocities. Accelerations supplied by the caller.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/multibody/integrate.rs::gpu_mb_integrate_velocities",
+        "src_rbd_shaders/dynamics/multibody/compute_dynamics_pre.rs::gpu_mb_kinematics_serial",
+        "src_rbd_shaders/dynamics/multibody/integrate.rs::gpu_mb_integrate",
+        "src_rbd_shaders/dynamics/multibody/utils.rs::MultibodyLinkStatic::body_to_parent",
+        "src_rbd_shaders/dynamics/multibody/ws_soa.rs::WsAddr",
+        "src_rbd_shaders/dynamics/multibody/link_static_soa.rs::LinkStatics"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/compute_dynamics_pre.py::gpu_mb_kinematics_serial",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/multibody_kinematics.json",
+      "test_command": "python ports/tilelang/multibody_replay.py --operation multibody_kinematics --target c",
+      "runner": "multibody_replay.py",
+      "operation": "multibody_kinematics"
+    },
+    {
+      "id": "rbd.multibody.dynamics3d",
+      "coverage": "Explicit 3D dynamics, motors and joint limits, contact response columns and coupled normal/friction solve on CUDA.",
+      "reference_symbols": [
+        "src_rbd_shaders/dynamics/multibody/compute_dynamics_pre.rs::gpu_mb_compute_dynamics_pre",
+        "src_rbd_shaders/dynamics/multibody/gravity_and_lu.rs::gpu_mb_gravity_and_lu",
+        "src_rbd_shaders/dynamics/multibody/recursive_forces.rs::gpu_mb_recursive_forces",
+        "src_rbd_shaders/dynamics/multibody/joint_constraints.rs::gpu_mb_init_joint_constraints",
+        "src_rbd_shaders/dynamics/multibody/contact_constraints.rs::gpu_mb_finalize_contact_constraints",
+        "src_rbd_shaders/dynamics/multibody/solve_constraints.rs::gpu_mb_solve_constraints"
+      ],
+      "implementation": "ports/tilelang/shaders/dynamics/multibody/contact_constraints.py::gpu_mb_finalize_contact_constraints",
+      "dependency_policy": "Conservative: every file in reference_scope invalidates this pilot. New files require explicit reconciliation. This is an impact envelope, not a claim that all watched features are ported.",
+      "contract": "ports/tilelang/contracts/multibody_dynamics.json",
+      "test_command": "python ports/tilelang/multibody_robot_replay.py --operation multibody_dynamics --target cuda",
+      "runner": "multibody_robot_replay.py",
+      "operation": "multibody_dynamics"
+    }
+  ],
+  "targets": [
+    "c",
+    "metal",
+    "cuda",
+    "ascend"
+  ],
+  "required_reconciliation_targets": [
+    "c"
+  ],
+  "inventory": "ports/tilelang/inventory.json"
+}

@@ -28,10 +28,11 @@ const PENDING_COLORED: u32 = 2;
 /// weights from constraint indices.
 #[inline]
 fn hash(packed_key: u32) -> u32 {
+    // The GPU hash is modulo 2^32, including in checked CPU oracle builds.
     let mut key = packed_key;
-    key *= 0xcc9e2d51;
+    key = key.wrapping_mul(0xcc9e2d51);
     key = key.rotate_left(15);
-    key *= 0x1b873593;
+    key = key.wrapping_mul(0x1b873593);
     key
 }
 
@@ -162,6 +163,9 @@ pub fn gpu_step_graph_coloring_luby(
 
             let mut is_greatest = true;
 
+            // A winner from this round still participates in the priority test.
+            // Ignoring it after its store would let a smaller neighbor take the
+            // same color later in this dispatch. Only earlier colors are excluded.
             // Traverse all constraints from body A.
             for j in first_constraint_id_a..last_constraint_id_a {
                 if !is_greatest {
@@ -175,7 +179,7 @@ pub fn gpu_step_graph_coloring_luby(
                 // NOTE: the equality in i >= j is important here to account for the fact we will iterate
                 //       through the current constraint's index too.
                 is_greatest = is_greatest
-                    && (color_j != MAX_U32
+                    && ((color_j != MAX_U32 && color_j != color)
                         || rand_i > rand_j
                         || (rand_i == rand_j && constraint_i >= constraint_j));
             }
@@ -193,7 +197,7 @@ pub fn gpu_step_graph_coloring_luby(
                 // NOTE: the equality in i >= j is important here to account for the fact we will iterate
                 //       through the current constraint's index too.
                 is_greatest = is_greatest
-                    && (color_j != MAX_U32
+                    && ((color_j != MAX_U32 && color_j != color)
                         || rand_j < rand_i
                         || (rand_i == rand_j && constraint_i >= cid));
             }
@@ -418,8 +422,12 @@ pub fn gpu_step_graph_coloring_topo_gc(
                 // `colored` is not written here since the rank loops read it.
                 // The fix pass sets it, based on `pending_colors[i]`.
             } else {
-                constraints_colors[i] = first_free_color((color_mask_lo, color_mask_hi));
-                colored[i] = 1;
+                let pick = first_free_color((color_mask_lo, color_mask_hi));
+                // A full mask returns 64, which is a sentinel, not a usable color.
+                // Keep this contact uncolored instead of exposing an out-of-range
+                // shift to another invocation scanning its neighbors.
+                constraints_colors[i] = if pick < 64 { pick } else { 0 };
+                colored[i] = u32::from(pick < 64);
             }
             // We are not finished coloring. 0 indicates the algorithm must continue.
             *num_colors = 0;
@@ -579,6 +587,66 @@ pub fn gpu_fix_conflicts_topo_gc(
     }
 }
 
+/// Publishes a safe bounded coloring after the last conflict-pruning pass.
+///
+/// Losing contacts may still carry old nonzero colors. Bucket construction only
+/// reads the colors, so clear unresolved contacts in a separate dispatch, after
+/// all conflict readers have finished. Color zero selects the unsolved bucket.
+#[cfg(any(feature = "entry-points", not(target_arch = "spirv")))]
+#[spirv_bindgen]
+#[spirv(compute(threads(64)))]
+pub fn gpu_finalize_topo_gc(
+    #[spirv(global_invocation_id)] invocation_id: UVec3,
+    #[spirv(num_workgroups)] num_workgroups: UVec3,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 0)] constraints_colors: &mut [u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] colored: &[u32],
+    #[spirv(uniform, descriptor_set = 0, binding = 2)] contact_plan: &ContactPlan,
+) {
+    let num_threads = num_workgroups.x * WORKGROUP_SIZE;
+    for i in StepRng::new(invocation_id.x..contact_plan.bound, num_threads) {
+        if colored.read(i as usize) != 1 {
+            constraints_colors.write(i as usize, 0);
+        }
+    }
+}
+
 #[cfg(all(test, not(target_arch_is_gpu)))]
 #[path = "../tests/coloring.rs"]
 mod tests;
+
+/// Report the palette and retry-round requirements before a solver commits state.
+///
+/// This optional control entry point never changes a color or a physics value.
+/// Gaps are ignored. An invalid color requests an impossible palette so the
+/// caller can fail explicitly; an uncolored active contact requests another round.
+#[cfg(any(feature = "entry-points", not(target_arch = "spirv")))]
+#[spirv_bindgen]
+#[spirv(compute(threads(1)))]
+pub fn gpu_coloring_requirements(
+    #[spirv(global_invocation_id)] invocation_id: UVec3,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 0)] constraints_colors: &[u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] constraints: &[ContactLink],
+    #[spirv(uniform, descriptor_set = 0, binding = 2)] contact_plan: &ContactPlan,
+    #[spirv(uniform, descriptor_set = 0, binding = 3)] rounds: &u32,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 4)] requirements: &mut [u32],
+) {
+    if invocation_id.x != 0 {
+        return;
+    }
+    let mut colors = 0;
+    let mut pending = false;
+    for i in 0..contact_plan.bound as usize {
+        if constraints.at(i).len != 0 {
+            let color = constraints_colors.read(i);
+            pending |= color == 0;
+            colors = colors.max(if color < 64 { color } else { u32::MAX });
+        }
+    }
+    requirements.write(0, colors);
+    let next_round = if *rounds == u32::MAX {
+        u32::MAX
+    } else {
+        *rounds + 1
+    };
+    requirements.write(1, if pending { next_round } else { 0 });
+}
