@@ -994,8 +994,12 @@ impl GpuMultibodySet {
             storage,
         )
         .unwrap();
-        self.contact_jac_cols =
-            Tensor::vector(backend, vec![0.0f32; 2 * cols as usize], storage).unwrap();
+        self.contact_jac_cols = Tensor::vector(
+            backend,
+            vec![0.0f32; 2 * cols as usize],
+            storage | BufferUsages::COPY_SRC,
+        )
+        .unwrap();
         self.contact_constraints_capacity = n;
     }
 
@@ -1076,7 +1080,7 @@ impl GpuMultibodySet {
         self.joint_constraints = Tensor::vector(
             backend,
             vec![MultibodyJointConstraint::default(); cons_cap as usize * nb],
-            storage,
+            storage | BufferUsages::COPY_SRC,
         )
         .unwrap();
         self.joint_constraint_columns =

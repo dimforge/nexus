@@ -647,7 +647,7 @@ impl GpuMultibodySet {
             joint_constraints: Tensor::vector(
                 backend,
                 vec![MultibodyJointConstraint::default(); (cons_cap * num_batches) as usize],
-                storage,
+                storage | BufferUsages::COPY_SRC,
             )
             .unwrap(),
             joint_constraint_columns: Tensor::vector(
@@ -737,7 +737,7 @@ impl GpuMultibodySet {
             contact_jac_cols: Tensor::vector(
                 backend,
                 vec![0.0f32; 2 * contact_cons_col_cap as usize],
-                storage,
+                storage | BufferUsages::COPY_SRC,
             )
             .unwrap(),
             // Impulse-joint buffers are sized for "no MB-touching joints" by
