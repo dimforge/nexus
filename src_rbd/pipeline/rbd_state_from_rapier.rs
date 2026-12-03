@@ -1,6 +1,6 @@
 //! Initialization of [`RbdState`] from CPU-side Rapier data structures.
 
-use crate::broad_phase::{LbvhState, PfmSortState};
+use crate::broad_phase::{FIXED_BODY_KEY, LbvhState, PfmSortState};
 use crate::dynamics::GpuImpulseJointSet;
 #[cfg(feature = "dim3")]
 use crate::dynamics::GpuMultibodySet;
@@ -338,7 +338,11 @@ impl RbdState {
                     .unwrap_or(0);
                 #[cfg(feature = "dim2")]
                 let mb_key = 0u32;
-                all_pair_filter.push([body_local, mb_key]);
+                // Use the body type, not inverse mass: kinematic bodies and
+                // dynamic multibody links also have zero shared inverse mass.
+                let fixed = co.parent().is_none_or(|h| bodies[h].is_fixed());
+                let body_key = if fixed { FIXED_BODY_KEY } else { body_local };
+                all_pair_filter.push([body_key, mb_key]);
             }
 
             // Give every multibody link a body slot too, even collider-less ones
@@ -865,6 +869,10 @@ impl RbdState {
             collider_parent,
             collision_groups,
             pair_filter,
+            fixed_colliders: all_pair_filter
+                .iter()
+                .map(|key| key[0] == FIXED_BODY_KEY)
+                .collect(),
             collider_materials,
             collision_pairs,
             collision_pairs_len,

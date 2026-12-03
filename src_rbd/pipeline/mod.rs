@@ -53,3 +53,6 @@ mod test_broad_phase_packing;
 
 #[cfg(all(test, feature = "metal"))]
 mod test_multibody_factor;
+
+#[cfg(all(test, any(feature = "metal", feature = "webgpu")))]
+mod test_fixed_pairs;
