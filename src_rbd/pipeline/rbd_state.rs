@@ -319,11 +319,15 @@ pub struct RbdState {
     /// Per-collider [`crate::rapier::geometry::InteractionGroups`].
     pub(super) collision_groups: Tensor<crate::rapier::geometry::InteractionGroups>,
     /// Per-collider broad-phase pair-filter key:
-    /// - `[0]`: to prevent colliders of the same body from colliding.
-    /// - `[1]`: to prevent colliders of adjacent links from a multibody from coliding.
-    ///
-    /// Nonzero keys that are equal never collide.
+    /// - `[0]`: environment-local body slot, or the shared `FIXED_BODY_KEY`
+    ///   for fixed bodies and parentless colliders. Equal keys never collide.
+    /// - `[1]`: multibody self-contact exclusion group. Equal nonzero groups
+    ///   never collide.
     pub(super) pair_filter: Tensor<[u32; 2]>,
+    /// CPU mirror of fixed collider ownership, in batch-interleaved order.
+    /// Used to rebuild pair-filter keys after incremental swap-removal without
+    /// reading GPU state or mistaking zero-mass moving bodies for fixed ones.
+    pub(super) fixed_colliders: Vec<bool>,
     /// Per-collider friction / restitution coefficients (+ combine rules),
     pub(super) collider_materials: Tensor<GpuColliderMaterial>,
     pub(super) collision_pairs: Tensor<CollisionPair>,
