@@ -8,7 +8,7 @@ WebAssembly builds of the nexus `all_examples2` and `all_examples3` demos.
 - [Node.js](https://nodejs.org/) (v20 or later)
 - [Rust](https://rustup.rs/) with the `wasm32-unknown-unknown` target
 - [cargo-gpu](https://github.com/Rust-GPU/cargo-gpu) (needed to compile the Rust-GPU shaders, see the main README)
-- [wasm-bindgen-cli](https://rustwasm.github.io/wasm-bindgen/) (optional: the build script
+- [wasm-bindgen-cli](https://wasm-bindgen.github.io/wasm-bindgen/) (optional: the build script
   auto-installs the version matching `Cargo.lock` into `target/` if the global one doesn't match)
 
 Install the required Rust tooling:
